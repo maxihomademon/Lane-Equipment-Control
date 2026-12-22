@@ -1,0 +1,70 @@
+# Минимальная изолированная конфигурация для smoke-тестов веб-интерфейса.
+app:
+  title: Тестовое управление полосами
+  version: fixture
+
+auth:
+  users:
+    - username: admin
+      password_hash: test-hash
+
+ssh_defaults:
+  user: support
+  port: 22
+  key_path: /tmp/test-id-rsa
+  known_hosts: /tmp/test-known-hosts
+  strict_host_key_checking: false
+  connect_timeout: 1
+  command_timeout: 1
+
+mariadb_defaults:
+  enabled: false
+  database: lane
+  table: transactions
+
+statistics:
+  enabled: true
+  database_path: /tmp/statistics.db
+  timezone: Europe/Moscow
+  refresh_interval_minutes: 30
+  retention_days: 365
+  startup_rescan_days: 1
+  loop_analysis:
+    enabled: true
+    short_pulse_ms: 300
+    chatter_gap_ms: 300
+  backfill_chunk_days: 1
+  backfill_command_timeout: 60
+  backfill_max_output_bytes: 1048576
+  refresh_overlap_hours: 1
+  command_timeout: 60
+
+package_versions:
+  enabled: false
+
+service_monitor:
+  enabled: true
+  refresh_interval_minutes: 30
+  database_path: /tmp/test-service-statuses.db
+  services:
+  - id: nginx
+    name: Nginx
+    unit: nginx.service
+    log:
+      source: journal
+      lines: 20
+lanes:
+  - id: "23"
+    name: Полоса 23
+    description: Тестовая полоса
+    icon: "23"
+    ssh:
+      host: 127.0.0.1
+    equipment:
+      - id: test-device
+        name: Тестовое устройство
+        web:
+          scheme: http
+          host: 127.0.0.1
+          port: 80
+          path: /

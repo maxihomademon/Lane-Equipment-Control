@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ equipment.get('name', equipment.id) }} — {{ app_title }}{% endblock %}
+{% block content %}
+<nav class="breadcrumbs">
+  <a href="{{ url_for('index') }}">Полосы</a><span>/</span>
+  <a href="{{ url_for('lane_view', lane_id=lane.id) }}">{{ lane.get('name', lane.id) }}</a><span>/</span>
+  <span>{{ equipment.get('name', equipment.id) }}</span>
+</nav>
+
+<div class="page-header">
+  <div>
+    <h1>{{ equipment.get('name', equipment.id) }}</h1>
+    <p class="muted">{{ equipment.get('description', '') }}</p>
+  </div>
+  {% if equipment.get('service') %}<span class="service-badge">{{ equipment.service }}</span>{% endif %}
+</div>
+
+<section class="card actions-card">
+  <h2>Действия</h2>
+  <div class="actions">
+    {% if web_url %}
+      <a class="btn btn-primary" href="{{ web_url }}" target="_blank" rel="noopener noreferrer">Открыть веб-интерфейс</a>
+    {% else %}
+      <button class="btn" disabled>Веб-интерфейс не настроен</button>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('status_action', lane_id=lane.id, equipment_id=equipment.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn" type="submit" {% if not equipment.get('service') %}disabled{% endif %}>Посмотреть статус службы</button>
+    </form>
+
+    <form method="post" action="{{ url_for('logs_action', lane_id=lane.id, equipment_id=equipment.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn" type="submit" {% if not equipment.get('log') %}disabled{% endif %}>Посмотреть лог</button>
+    </form>
+
+    <form method="post" action="{{ url_for('restart_action', lane_id=lane.id, equipment_id=equipment.id) }}" data-confirm="Перезапустить {{ equipment.get('service', '') }} на полосе {{ lane.id }}?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-danger" type="submit" disabled {% if equipment.get('service') %}data-restart{% endif %}>Перезапустить службу</button>
+    </form>
+  </div>
+</section>
+
+<section class="card details-card">
+  <h2>Параметры</h2>
+  <dl class="details">
+    <dt>Полоса</dt><dd>{{ lane.get('name', lane.id) }}</dd>
+    <dt>Оборудование</dt><dd>{{ equipment.get('name', equipment.id) }}</dd>
+    <dt>Служба</dt><dd>{{ equipment.get('service', 'не задана') }}</dd>
+    <dt>Веб-адрес</dt><dd>{{ web_url or 'не задан' }}</dd>
+    {% if equipment.get('log') %}
+    <dt>Источник лога</dt><dd>{{ equipment.log.get('path') or ('journalctl: ' ~ equipment.log.get('service', equipment.get('service', ''))) }}</dd>
+    {% endif %}
+  </dl>
+</section>
+
+{% if result %}
+<section class="card output-card">
+  <div class="output-header">
+    <h2>{{ action_name }}</h2>
+    <span class="exit-code {% if result.exit_code == 0 %}ok{% else %}bad{% endif %}">код {{ result.exit_code }}</span>
+  </div>
+  {% if result.stdout %}<pre>{{ result.stdout }}</pre>{% endif %}
+  {% if result.stderr %}<h3>STDERR</h3><pre class="stderr">{{ result.stderr }}</pre>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

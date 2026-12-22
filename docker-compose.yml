@@ -1,0 +1,77 @@
+x-env: &env
+  CONFIG_PATH: /app/config/config.yml
+  STATISTICS_DB_PATH: /data/statistics.db
+  SERVICE_STATUS_DB_PATH: /data/service_statuses.db
+  PACKAGE_VERSION_HISTORY_DB_PATH: /data/package_versions.db
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  TZ: ${TZ:-Europe/Moscow}
+
+x-database: &database
+  <<: *env
+  LANE_DB_USER: "${LANE_DB_USER:-}"
+  LANE_DB_PASSWORD: "${LANE_DB_PASSWORD:-}"
+
+x-common: &common
+  image: lane-equipment-control:v1.0.2-r2
+  pull_policy: never
+  restart: unless-stopped
+  init: true
+  stop_grace_period: 45s
+  volumes:
+    - ./config:/config-source:ro
+    - ./ssh:/ssh-source:ro
+    - lane-equipment-statistics:/data
+  tmpfs:
+    - /app/config:mode=0750
+    - /home/app/.ssh:mode=0700
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+  cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-worker: &worker
+  <<: *common
+  environment: *env
+  depends_on:
+    lane-equipment-control:
+      condition: service_healthy
+  healthcheck:
+    disable: true
+
+services:
+  lane-equipment-control:
+    <<: *common
+    build: .
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8989}:8989"
+    volumes:
+      - ./config:/config-source:ro
+      - ./ssh:/ssh-source:ro
+      - lane-equipment-statistics:/data
+      - lane-equipment-control-state:/var/lib/lane-equipment-control
+    environment:
+      <<: *database
+      SECRET_KEY: "${SECRET_KEY:-}"
+      SESSION_COOKIE_SECURE: "${SESSION_COOKIE_SECURE:-false}"
+
+  lane-statistics-collector:
+    <<: *worker
+    command: ["python", "-m", "app.collector"]
+    environment: *database
+
+  lane-package-version-collector:
+    <<: *worker
+    command: ["python", "-m", "app.package_version_collector"]
+
+  lane-service-status-collector:
+    <<: *worker
+    command: ["python", "-m", "app.service_status_collector"]
+
+volumes:
+  lane-equipment-control-state:
+  lane-equipment-statistics:

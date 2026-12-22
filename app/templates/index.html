@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header lane-overview-header">
+  <h1>Полосы <span class="counter" id="lane-count" aria-live="polite">{{ lanes|length }}</span></h1>
+  <div class="actions">
+    {% if lanes|length > 1 %}
+    <input id="lane-search" type="search" aria-label="Поиск полосы" placeholder="Номер или название полосы" hidden>
+    {% endif %}
+    <a class="btn btn-primary" href="{{ url_for('summary_view') }}">Сводная статистика</a>
+  </div>
+</div>
+<div class="grid lanes-grid">
+  {% for lane in lanes %}
+    {% set name = lane.get('name') or 'Полоса ' ~ lane.id %}
+    <article class="card lane-card" data-lane="{{ lane.id }} {{ name }} {{ lane.get('description', '') }}">
+      <h2>
+        <a href="{{ url_for('lane_view', lane_id=lane.id) }}">
+          {% if lane.get('icon') and lane.icon|string != lane.id|string %}
+          <span class="lane-icon">{{ lane.icon }}</span>
+          {% endif %}
+          {{ name }} <span class="lane-arrow" aria-hidden="true">→</span>
+        </a>
+      </h2>
+      {% if lane.get('description') and lane.description != name %}<p>{{ lane.description }}</p>{% endif %}
+      <div class="lane-info">
+        <span>Оборудование · {{ lane.get('equipment', [])|length }}</span>
+        {% if lane.get('antenna_report') %}
+        <a href="{{ url_for('lane_statistics_view', lane_id=lane.id) }}" aria-label="Статистика — {{ name }}">Статистика</a>
+        {% endif %}
+      </div>
+    </article>
+  {% else %}
+    <div class="card"><p>Добавьте полосы в <code>config.yml</code>.</p></div>
+  {% endfor %}
+</div>
+<div id="lane-no-match" role="status" hidden>
+  <p>Подходящих полос нет.</p>
+  <button class="btn" type="button" id="lane-clear">Сбросить поиск</button>
+</div>
+{% endblock %}

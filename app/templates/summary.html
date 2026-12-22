@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "_statistics_macros.html" import metric, timeline_table, statistics_filters, pagination %}
+{% block title %}Сводная статистика{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>Сводная статистика по полосам</h1>
+  <div class="actions">
+    {% if package_versions_enabled %}<a class="btn" href="{{ url_for('package_versions_view') }}">Версии пакетов</a>{% endif %}
+    <a class="btn" href="{{ url_for('log_events_view') }}">Ошибки и предупреждения</a>
+  </div>
+</div>
+
+{{ statistics_filters(dashboard, dashboard.transactions, preset, period_form, url_for('summary_view')) }}
+
+{% set s=dashboard.overall_all %}
+<section class="card statistics-overview-card">
+  <div class="output-header"><div><h2>Итог по выбранным фильтрам</h2><p class="muted">База процентов — {{ s.total }} транзакций после применения периода, полос и всех фильтров.</p></div><strong class="large-total">{{ metric(s,'total') }}</strong></div>
+</section>
+
+<div class="statistics-section-grid">
+<section class="card metric-section"><span class="meta">АНТЕННЫ</span><h2>Считывание средства оплаты</h2><table class="compact-metric-table"><tbody>
+<tr><th>Считано на въезде и выезде</th><td>{{ metric(s,'both') }}</td></tr>
+<tr><th>Только на въезде</th><td>{{ metric(s,'entry_only') }}</td></tr>
+<tr><th>Только на выезде</th><td>{{ metric(s,'exit_only') }}</td></tr>
+<tr><th>Не считано ни на одной антенне</th><td>{{ metric(s,'neither') }}</td></tr>
+</tbody></table></section>
+<section class="card metric-section"><span class="meta">ГРНЗ</span><h2>Распознавание номера</h2><table class="compact-metric-table"><tbody>
+<tr><th>ГРНЗ получен</th><td>{{ metric(s,'with_plate') }}</td></tr>
+<tr><th>ГРНЗ отсутствует</th><td>{{ metric(s,'without_plate') }}</td></tr>
+<tr><th>Успешно распознан и сохранён</th><td>{{ metric(s,'plate_success') }}</td></tr>
+<tr><th>Ошибка или отсутствие успешной записи</th><td>{{ metric(s,'plate_problem') }}</td></tr>
+</tbody></table></section>
+<section class="card metric-section"><span class="meta">КЛАССИФИКАЦИЯ</span><h2>Классы на въезде и выезде</h2><table class="compact-metric-table"><tbody>
+<tr><th>Классы совпали</th><td>{{ metric(s,'classifier_ok') }}</td></tr>
+<tr><th>Классы не совпали</th><td>{{ metric(s,'classifier_mismatch') }}</td></tr>
+<tr><th>Нет класса на въезде</th><td>{{ metric(s,'classifier_pre_missing') }}</td></tr>
+<tr><th>Нет класса на выезде</th><td>{{ metric(s,'classifier_post_missing') }}</td></tr>
+<tr><th>Нет обоих классов</th><td>{{ metric(s,'classifier_both_missing') }}</td></tr>
+</tbody></table></section>
+<section class="card metric-section"><span class="meta">ПЕТЛИ</span><h2>Физические датчики полосы</h2><table class="compact-metric-table"><tbody>
+<tr><th>ENTRY, PAYMENT и EXIT</th><td>{{ metric(s,'loop_complete') }}</td></tr>
+<tr><th>Частичная последовательность</th><td>{{ metric(s,'loop_partial') }}</td></tr>
+<tr><th>Нет сработок</th><td>{{ metric(s,'loop_none') }}</td></tr>
+<tr><th>Аномальные сработки</th><td>{{ metric(s,'loop_anomaly') }}</td></tr>
+</tbody></table></section>
+<section class="card metric-section"><span class="meta">ОПЛАТА И БД</span><h2>Дополнительные показатели</h2><table class="compact-metric-table"><tbody>
+<tr><th>Прочитан штрихкод, mop_observ_code=68</th><td>{{ metric(s,'barcode_68') }}</td></tr>
+<tr><th>MariaDB: значения совпадают</th><td>{{ metric(s,'mariadb_matched') }}</td></tr>
+<tr><th>MariaDB: есть расхождения</th><td>{{ metric(s,'mariadb_mismatch') }}</td></tr>
+<tr><th>Не найдено в MariaDB</th><td>{{ metric(s,'mariadb_not_found') }}</td></tr>
+</tbody></table></section>
+</div>
+
+{{ timeline_table(dashboard.timeline.hourly_title, dashboard.timeline.hourly) }}
+{% if dashboard.timeline.daily %}{{ timeline_table('По дням выбранного периода', dashboard.timeline.daily) }}{% endif %}
+
+<section class="card report-actions-card"><div><h2>Выгрузки</h2><p class="muted">Выгрузки используют тот же период, фильтры и сортировку.</p></div><div class="actions compact-actions">
+<a class="btn" href="{{ url_for('summary_download',scope='summary',file_format='txt') }}?{{ request.query_string.decode() }}">Общая TXT</a>
+<a class="btn" href="{{ url_for('summary_download',scope='summary',file_format='csv') }}?{{ request.query_string.decode() }}">Общая CSV</a>
+<a class="btn" href="{{ url_for('summary_download',scope='summary',file_format='json') }}?{{ request.query_string.decode() }}">Общая JSON</a>
+<a class="btn" href="{{ url_for('summary_download',scope='detail',file_format='csv') }}?{{ request.query_string.decode() }}">Детальная CSV</a>
+<a class="btn" href="{{ url_for('summary_download',scope='detail',file_format='json') }}?{{ request.query_string.decode() }}">Детальная JSON</a>
+</div></section>
+
+<section class="card table-card"><div class="output-header"><h2>По полосам — антенны</h2><span class="counter">{{ dashboard.lanes|length }}</span></div><div class="table-wrap"><table class="report-table lane-comparison-table"><thead><tr><th>Полоса</th><th>Проезды</th><th>Обе</th><th>Только въезд</th><th>Только выезд</th><th>Ни одна</th><th>Считано на въезде</th><th>Считано на выезде</th></tr></thead><tbody>
+{% for item in dashboard.lanes %}{% set row=item.all %}<tr><td><a href="{{ url_for('lane_statistics_view',lane_id=item.lane_id) }}?{{ request.query_string.decode() }}"><strong>{{ lane_names.get(item.lane_id,item.lane_id) }}</strong></a></td><td>{{ metric(row,'total') }}</td><td>{{ metric(row,'both') }}</td><td>{{ metric(row,'entry_only') }}</td><td>{{ metric(row,'exit_only') }}</td><td>{{ metric(row,'neither') }}</td><td>{{ metric(row,'entry_read') }}</td><td>{{ metric(row,'exit_read') }}</td></tr>{% else %}<tr><td colspan="8" class="empty-cell">Нет данных.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card table-card"><div class="output-header"><h2>По полосам — ГРНЗ</h2></div><div class="table-wrap"><table class="report-table lane-comparison-table"><thead><tr><th>Полоса</th><th>Проезды</th><th>С ГРНЗ</th><th>Без ГРНЗ</th><th>Успешная запись</th><th>Проблема распознавания</th><th>Штрихкод</th></tr></thead><tbody>
+{% for item in dashboard.lanes %}{% set row=item.all %}<tr><td>{{ lane_names.get(item.lane_id,item.lane_id) }}</td><td>{{ metric(row,'total') }}</td><td>{{ metric(row,'with_plate') }}</td><td>{{ metric(row,'without_plate') }}</td><td>{{ metric(row,'plate_success') }}</td><td>{{ metric(row,'plate_problem') }}</td><td>{{ metric(row,'barcode_68') }}</td></tr>{% else %}<tr><td colspan="7" class="empty-cell">Нет данных.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card table-card"><div class="output-header"><h2>По полосам — классификация</h2></div><div class="table-wrap"><table class="report-table lane-comparison-table"><thead><tr><th>Полоса</th><th>Проезды</th><th>Совпали</th><th>Не совпали</th><th>Нет pre</th><th>Нет post</th><th>Нет обоих</th><th>Все проблемы</th></tr></thead><tbody>
+{% for item in dashboard.lanes %}{% set row=item.all %}<tr><td>{{ lane_names.get(item.lane_id,item.lane_id) }}</td><td>{{ metric(row,'total') }}</td><td>{{ metric(row,'classifier_ok') }}</td><td>{{ metric(row,'classifier_mismatch') }}</td><td>{{ metric(row,'classifier_pre_missing') }}</td><td>{{ metric(row,'classifier_post_missing') }}</td><td>{{ metric(row,'classifier_both_missing') }}</td><td>{{ metric(row,'classifier_problem') }}</td></tr>{% else %}<tr><td colspan="8" class="empty-cell">Нет данных.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card table-card"><div class="output-header"><h2>По полосам — физические петли</h2></div><div class="table-wrap"><table class="report-table lane-comparison-table"><thead><tr><th>Полоса</th><th>Проезды</th><th>Полная цепочка</th><th>Частичная</th><th>Нет сработок</th><th>Аномалия</th><th>ENTRY</th><th>PAYMENT</th><th>EXIT</th></tr></thead><tbody>
+{% for item in dashboard.lanes %}{% set row=item.all %}<tr><td>{{ lane_names.get(item.lane_id,item.lane_id) }}</td><td>{{ metric(row,'total') }}</td><td>{{ metric(row,'loop_complete') }}</td><td>{{ metric(row,'loop_partial') }}</td><td>{{ metric(row,'loop_none') }}</td><td>{{ metric(row,'loop_anomaly') }}</td><td>{{ metric(row,'loop_entry_detected') }}</td><td>{{ metric(row,'loop_payment_detected') }}</td><td>{{ metric(row,'loop_exit_detected') }}</td></tr>{% else %}<tr><td colspan="9" class="empty-cell">Нет данных.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card table-card"><div class="output-header"><h2>По типу оплаты</h2></div><div class="table-wrap"><table class="report-table payment-table"><thead><tr><th>Тип оплаты</th><th>Проезды</th><th>Обе антенны</th><th>С ГРНЗ</th><th>Без ГРНЗ</th><th>Классы совпали</th><th>Штрихкод</th></tr></thead><tbody>
+{% for row in dashboard.payment_breakdown %}<tr><td>{{ code_label_value(row.mop_type,mop_type_names) }}</td><td>{{ metric(row,'total') }}</td><td>{{ metric(row,'both') }}</td><td>{{ metric(row,'with_plate') }}</td><td>{{ metric(row,'without_plate') }}</td><td>{{ metric(row,'classifier_ok') }}</td><td>{{ metric(row,'barcode_68') }}</td></tr>{% else %}<tr><td colspan="7" class="empty-cell">Нет данных.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card table-card" id="transactions"><div class="output-header"><div><h2>Детальные транзакции</h2><p class="muted">Сортировка: {{ dashboard.transactions.sort_names.get(dashboard.transactions.sort) }}. Нажмите на строку транзакции, чтобы открыть полные данные и фотографии.</p></div><span class="counter">{{ dashboard.transactions.rows|length }} из {{ dashboard.transactions.total }}</span></div><div class="table-wrap table-scroll-large"><table class="report-table transaction-detail-table"><thead><tr><th>Статус</th><th>Полоса</th><th>Время</th><th>№</th><th>vehicleuuid</th><th>PAN</th><th>ГРНЗ</th><th>Антенны</th><th>Петли</th><th>Pre/Post</th><th>Результат проезда</th><th>Результат оплаты</th><th>Тип оплаты</th><th>MariaDB</th></tr></thead><tbody>
+{% for row in dashboard.transactions.rows %}{% set detail_url = url_for('transaction_detail_view',lane_id=row.lane_id,ts=row.transaction_ts,vehicleuuid=row.vehicleuuid,transaction_count=row.transaction_count,return_to=request.full_path) %}<tr class="transaction-row transaction-{{ row.severity }} clickable-table-row" tabindex="0" role="link" data-href="{{ detail_url }}"><td><span class="status-pill {% if row.severity=='success' %}ok{% elif row.severity=='warning' %}warn-pill{% else %}bad{% endif %}">{{ 'OK' if row.severity=='success' else row.issues|join(', ') }}</span></td><td>{{ lane_names.get(row.lane_id,row.lane_id) }}</td><td class="nowrap">{{ row.transaction_ts|ru_datetime }}</td><td>{{ row.transaction_count or '—' }}</td><td><code>{{ row.vehicleuuid }}</code></td><td>{{ row.mop_number or '—' }}</td><td>{{ row.effective_plate or '—' }}</td><td>{{ antenna_code_names.get(row.antenna_code,row.antenna_code) }}</td><td>{{ loop_code_names.get(row.loop_code,row.loop_code or '—') }}<div class="cell-detail">{{ row.loop_entry_count }}/{{ row.loop_payment_count }}/{{ row.loop_exit_count }}</div></td><td>{{ row.pre_class or '—' }} / {{ row.post_class or '—' }}<div class="cell-detail">{{ classifier_code_names.get(row.classifier_code,row.classifier_status) }}</div></td><td>{{ code_label_value(row.pasage_observ_code,observ_code_names) }}</td><td>{{ code_label_value(row.mop_observ_code,mop_observ_code_names) }}</td><td>{{ code_label_value(row.mop_type,mop_type_names) }}</td><td>{{ mariadb_status_names.get(row.mariadb_status,row.mariadb_status or '—') }}</td></tr>{% else %}<tr><td colspan="14" class="empty-cell">Транзакции не найдены.</td></tr>{% endfor %}
+</tbody></table></div>
+{{ pagination(dashboard.transactions) }}
+</section>
+{% endblock %}

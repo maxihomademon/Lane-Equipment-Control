@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_package_macros.html" import package_status %}
+{% block title %}{{ lane.get('name', lane.id) }} — {{ app_title }}{% endblock %}
+{% block content %}
+<nav class="breadcrumbs"><a href="{{ url_for('index') }}">Полосы</a><span>/</span><span>{{ lane.get('name', lane.id) }}</span></nav>
+<div class="page-header"><div><h1>{{ lane.get('name', 'Полоса ' ~ lane.id) }}</h1>{% if lane.description and lane.description != lane.name %}<p class="muted">{{ lane.description }}</p>{% endif %}</div></div>
+
+<div class="report-links-grid lane-main-links-grid">
+  {% if lane.get('antenna_report') %}
+  <section class="card report-link-card">
+    <div><h2>Статистика полосы</h2><p>Проезды, антенны, ГРНЗ, классификация, петли и фотографии.</p></div>
+    <a class="btn btn-primary" href="{{ url_for('lane_statistics_view', lane_id=lane.id) }}">Открыть</a>
+  </section>
+  {% endif %}
+
+  <section class="card report-link-card lane-package-card">
+    <div class="package-card-main">
+      <h2>Версии пакетов</h2>
+      {% if not package_versions_enabled %}
+      <p class="muted">Для этой полосы проверка пакетов отключена или список пакетов пуст.</p>
+      {% elif package_current %}
+      <div class="lane-package-current-list">
+        {% for item in package_current %}
+        <div class="lane-package-current-row">
+          <code>{{ item.package_name }}</code>
+          {{ package_status(item.status, item.version) }}
+        </div>
+        {% endfor %}
+      </div>
+      {% set latest = package_current|max(attribute='checked_at') %}
+      <p class="muted small-text">Последняя проверка: {{ latest.checked_at|ru_datetime }}. Интервал: {{ package_refresh_minutes }} мин.</p>
+      {% else %}
+      <p class="muted">Плановая проверка ещё не завершалась.</p>
+      {% endif %}
+    </div>
+    <div class="lane-package-card-actions">
+      <a class="btn btn-primary" href="{{ url_for('lane_package_versions_view', lane_id=lane.id) }}">Подробнее и история</a>
+      {% if package_versions_enabled %}<form method="post" action="{{ url_for('lane_package_versions_check', lane_id=lane.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn" type="submit">Проверить сейчас</button>
+      </form>{% endif %}
+    </div>
+  </section>
+</div>
+
+<section class="card node-services-card">
+  <div class="section-header node-services-header">
+    <h2>Состояние системных служб</h2>
+    {% if service_monitor_enabled %}
+    <form method="post" action="{{ url_for('lane_services_check', lane_id=lane.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn" type="submit">Обновить статусы</button>
+    </form>
+    {% endif %}
+  </div>
+
+  {% if not service_monitor_enabled %}
+  <p class="muted">Контроль служб отключён в config.yml.</p>
+  {% elif node_services %}
+  <div class="node-service-list">
+    {% for service in node_services %}
+    {% set status = service.get('status', 'not_checked') %}
+    <a class="node-service-row" href="{{ url_for('lane_service_view', lane_id=lane.id, service_id=service.service_id) }}">
+      <div class="node-service-name">
+        <strong>{{ service.service_name }}</strong>
+        <code>{{ service.unit_name }}</code>
+      </div>
+      <span class="service-state service-state-{{ status }}">
+        <span class="service-state-dot"></span>
+        {{ service_status_names.get(status, status) }}
+      </span>
+      <span class="node-service-substate">
+        {% if service.checked_at %}{{ service.checked_at|ru_datetime }}{% else %}ещё не проверялась{% endif %}
+      </span>
+      <span class="node-service-open">Открыть →</span>
+    </a>
+    {% endfor %}
+  </div>
+  <p class="muted small-text node-services-footer">Плановое обновление: каждые {{ service_refresh_minutes }} мин.</p>
+  {% else %}
+  <p class="muted">Для полосы не задан отдельный список служб.</p>
+  {% endif %}
+</section>
+
+<h2>Оборудование</h2>
+<div class="grid equipment-grid">
+  {% for item in lane.get('equipment', []) %}
+  <a class="card selectable" href="{{ url_for('equipment_view', lane_id=lane.id, equipment_id=item.id) }}">
+    <div class="icon">{{ item.get('icon', '●') }}</div><h2>{{ item.get('name', item.id) }}</h2><p>{{ item.get('description', '') }}</p>
+    {% if item.get('service') %}<span class="meta">{{ item.service }}</span>{% endif %}
+  </a>
+  {% else %}<div class="card"><p>Оборудование для полосы не настроено.</p></div>{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Статистика по антеннам — {{ lane.get('name', lane.id) }}{% endblock %}
+{% block content %}
+{% macro metric(values, key) %}{{ values|metric_text(key) }}{% endmacro %}
+<nav class="breadcrumbs"><a href="{{ url_for('index') }}">Полосы</a><span>/</span><a href="{{ url_for('lane_view', lane_id=lane.id) }}">{{ lane.get('name', lane.id) }}</a><span>/</span><span>Антенны</span></nav>
+<div class="page-header"><div><h1>Статистика по антеннам</h1><p class="muted">{{ lane.get('name', lane.id) }} · сопоставление событий в пределах {{ report_cfg.get('time_delta_minutes', 10) }} минут</p></div></div>
+<section class="card report-filter-card">
+  <form method="get" class="report-filter">
+    <input type="hidden" name="run" value="1">
+    <label>Дата транзакций<input type="text" name="date" value="{{ selected_date_display }}" placeholder="ДД.ММ.ГГГГ" inputmode="numeric" required></label>
+    <label>Результат по антеннам<select name="antenna">
+      <option value="all" {% if antenna_filter == 'all' %}selected{% endif %}>Все результаты</option>
+      <option value="both" {% if antenna_filter == 'both' %}selected{% endif %}>Обе антенны</option>
+      <option value="entry_only" {% if antenna_filter == 'entry_only' %}selected{% endif %}>Только въездная антенна</option>
+      <option value="exit_only" {% if antenna_filter == 'exit_only' %}selected{% endif %}>Только выездная антенна</option>
+      <option value="neither" {% if antenna_filter == 'neither' %}selected{% endif %}>Ни одна из антенн</option>
+    </select></label>
+    <label>Наличие ГРНЗ<select name="plate">
+      <option value="all" {% if plate_filter == 'all' %}selected{% endif %}>Все транзакции</option>
+      <option value="with_plate" {% if plate_filter == 'with_plate' %}selected{% endif %}>Только с ГРНЗ</option>
+      <option value="without_plate" {% if plate_filter == 'without_plate' %}selected{% endif %}>Только без ГРНЗ</option>
+    </select></label>
+    <label>pasage_observ_code<select name="observ">
+      <option value="all" {% if observ_filter == 'all' %}selected{% endif %}>Все коды</option>
+      {% for code, description in observ_code_names.items() %}<option value="{{ code }}" {% if observ_filter == code %}selected{% endif %}>{{ code }} — {{ description }}</option>{% endfor %}
+    </select></label>
+    <button class="btn btn-primary" type="submit">Сформировать</button>
+  </form>
+  <p class="muted report-hint">Читаются driveway.log и driveway.log*. Дата определяется по временной метке строки.</p>
+</section>
+{% if report %}
+<section class="stats-grid">
+  <div class="stat-card"><span>Всего за день</span><strong>{{ metric(report.summary, 'total') }}</strong></div>
+  <div class="stat-card filter-result"><span>По фильтрам</span><strong>{{ metric(filtered_summary, 'total') }}</strong></div>
+  <div class="stat-card good"><span>Обе антенны</span><strong>{{ metric(filtered_summary, 'both') }}</strong></div>
+  <div class="stat-card warn"><span>Только въездная антенна</span><strong>{{ metric(filtered_summary, 'entry_only') }}</strong></div>
+  <div class="stat-card warn"><span>Только выездная антенна</span><strong>{{ metric(filtered_summary, 'exit_only') }}</strong></div>
+  <div class="stat-card bad"><span>Ни одна из антенн</span><strong>{{ metric(filtered_summary, 'neither') }}</strong></div>
+  <div class="stat-card"><span>С ГРНЗ</span><strong>{{ metric(filtered_summary, 'with_plate') }}</strong></div>
+  <div class="stat-card bad"><span>Без ГРНЗ</span><strong>{{ metric(filtered_summary, 'without_plate') }}</strong></div>
+</section>
+<section class="card report-actions-card"><div><h2>Выгрузка</h2><p class="muted">TXT и CSV учитывают все выбранные фильтры.</p></div><div class="actions">
+  <a class="btn" href="{{ url_for('antenna_report_download', lane_id=lane.id, file_format='txt', date=selected_date, antenna=antenna_filter, plate=plate_filter, observ=observ_filter) }}">Скачать TXT</a>
+  <a class="btn" href="{{ url_for('antenna_report_download', lane_id=lane.id, file_format='csv', date=selected_date, antenna=antenna_filter, plate=plate_filter, observ=observ_filter) }}">Скачать CSV</a>
+</div></section>
+{% if report.source_stderr %}<div class="alert alert-warning"><strong>Предупреждения SSH:</strong><pre>{{ report.source_stderr }}</pre></div>{% endif %}
+{% if report.mariadb_status %}
+  {% if report.mariadb_status.error %}<div class="alert alert-warning"><strong>MariaDB:</strong> {{ report.mariadb_status.error }}. Отчёт по логам сформирован без остановки.</div>
+  {% elif report.mariadb_status.connected %}<div class="alert alert-success"><strong>MariaDB:</strong> сопоставлено {{ report.mariadb_status.matched_rows }} из {{ report.mariadb_status.total_rows }}, не найдено {{ report.mariadb_status.missing_rows }}, расхождений {{ report.mariadb_status.mismatch_rows }}.</div>{% endif %}
+{% endif %}
+{% if report.truncated %}<div class="alert alert-warning">Достигнут лимит max_output_bytes. Отчёт может быть неполным.</div>{% endif %}
+<section class="card table-card"><div class="output-header"><h2>Транзакции</h2><span class="counter">Показано {{ filtered_rows|length }} из {{ filtered_rows_total }}; всего за день {{ report.rows|length }}</span></div><div class="table-wrap">
+<table class="report-table antenna-table"><thead><tr><th>Время</th><th>№</th><th>vehicleuuid</th><th>PAN</th><th>ГРНЗ</th><th>Режим</th><th>Оплата</th><th>Код проезда</th><th>Въезд</th><th>Выезд</th><th>Проверка ГРНЗ</th><th>MariaDB</th><th>Лог</th></tr></thead><tbody>
+{% for row in filtered_rows %}<tr class="transaction-row transaction-{{ row.severity }}">
+  <td class="nowrap">{{ row.transaction.timestamp|ru_datetime(true) }}</td><td>{{ row.transaction.transaction_count or '—' }}</td><td><code>{{ row.transaction.vehicleuuid }}</code></td><td><code>{{ row.transaction_value('mop_number') or '—' }}</code>{% if 'mop_number' in row.mariadb_enriched_fields %}<div class="cell-detail">из MariaDB</div>{% endif %}</td>
+  <td><strong>{{ row.effective_plate or 'не указан' }}</strong>{% if row.transaction.recognized_plate and row.plate_event %}<div class="cell-detail">транзакция: {{ row.transaction.recognized_plate }}</div>{% endif %}</td>
+  <td>{% set lane_mode_value=row.transaction_value('lane_mode') %}<strong>{{ lane_mode_value or '—' }}</strong><div class="cell-detail wrap-detail">{{ lane_mode_names.get(lane_mode_value, 'Неизвестный режим') }}</div></td>
+  <td>{% set mop_type_value=row.transaction_value('mop_type') %}<strong>{{ mop_type_value or '—' }}</strong><div class="cell-detail wrap-detail">{{ mop_type_names.get(mop_type_value, 'Неизвестный тип оплаты') }}</div></td>
+  <td>{% set observ_value=row.transaction_value('pasage_observ_code') %}<strong>{{ observ_value or '—' }}</strong><div class="cell-detail wrap-detail">{{ observ_code_names.get(observ_value, 'Неизвестный код') }}</div></td>
+  <td>{% if row.entry_event %}<span class="status-pill ok">Считано</span><div class="cell-detail">{{ row.entry_event.timestamp.strftime('%H:%M:%S,%f')[:-3] }}</div><div class="cell-detail">LID {{ row.entry_event.lid }}, Δ {{ row.entry_delta_seconds }} с</div>{% else %}<span class="status-pill bad">Нет</span>{% endif %}</td>
+  <td>{% if row.exit_event %}<span class="status-pill ok">Считано</span><div class="cell-detail">{{ row.exit_event.timestamp.strftime('%H:%M:%S,%f')[:-3] }}</div><div class="cell-detail">LID {{ row.exit_event.lid }}, Δ {{ row.exit_delta_seconds }} с</div>{% else %}<span class="status-pill bad">Нет</span>{% endif %}</td>
+  <td><span class="status-pill {% if row.plate_success %}ok{% else %}bad{% endif %}">{{ row.effective_plate_status }}</span>{% if row.plate_event %}<div class="cell-detail">{{ row.plate_event.source }}</div><div class="cell-detail">{{ row.plate_event.timestamp.strftime('%H:%M:%S,%f')[:-3] }}, Δ {{ row.plate_delta_seconds }} с</div>{% endif %}</td>
+  <td>{% if row.mariadb_status == 'matched' %}<span class="status-pill ok">Совпадает</span>{% elif row.mariadb_status == 'mismatch' %}<span class="status-pill warn-pill">Расхождения</span><div class="cell-detail wrap-detail">{{ row.mariadb_mismatches|join(', ') }}</div>{% elif row.mariadb_status == 'not_found' %}<span class="status-pill bad">Не найдено</span>{% elif row.mariadb_status == 'error' %}<span class="status-pill bad">Ошибка</span>{% elif row.mariadb_status == 'not_configured' %}<span class="status-pill warn-pill">Не настроено</span>{% else %}<span class="status-pill">Отключено</span>{% endif %}{% if row.mariadb_enriched_fields %}<div class="cell-detail wrap-detail">Дополнено: {{ row.mariadb_enriched_fields|join(', ') }}</div>{% endif %}</td>
+  <td><details class="log-details"><summary>Кратко</summary><pre>{{ row.transaction.line[:600] }}{% if row.transaction.line|length > 600 %}…{% endif %}</pre><p class="muted">Полные строки доступны в TXT-выгрузке.</p></details></td>
+</tr>{% else %}<tr><td colspan="13" class="empty-cell">По выбранным фильтрам транзакции не найдены.</td></tr>{% endfor %}
+</tbody></table></div></section>
+<details class="card raw-log-card"><summary>Диагностический фрагмент исходного лога</summary><pre>{{ (report.raw_text[:100000] if report.raw_text else 'Подходящие строки отсутствуют.') }}{% if report.raw_text|length > 100000 %}
+… Фрагмент ограничен 100 000 символами. Полный набор доступен в TXT-выгрузке.{% endif %}</pre></details>
+{% endif %}
+{% endblock %}

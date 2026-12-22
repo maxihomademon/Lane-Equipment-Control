@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_statistics_macros.html" import metric, period_fields %}
+{% block title %}Ошибки и предупреждения{% endblock %}
+{% block content %}
+<div class="page-header"><div><h1>Ошибки и предупреждения полос</h1><p class="muted">Сообщения сгруппированы по номеру полосы и компоненту журнала. Одинаковый источник на разных полосах образует разные группы.</p></div></div>
+<section class="card report-filter-card sticky-filter-card">
+  <form method="get" class="report-filter summary-filter-extended">
+    {{ period_fields(preset, period_form) }}
+    <div class="multi-filter-field"><span class="filter-field-title">Полосы</span><details class="multi-filter"><summary>{% if selected_lanes %}Выбрано: {{ selected_lanes|length }}{% else %}Все полосы{% endif %}</summary><div class="multi-filter-options">{% for lane in lanes %}<label class="multi-filter-option"><input type="checkbox" name="lane_id" value="{{ lane.id }}" {% if lane.id|string in selected_lanes %}checked{% endif %}><span>{{ lane.name }}</span></label>{% endfor %}</div></details></div>
+    <div class="multi-filter-field"><span class="filter-field-title">Уровень</span><details class="multi-filter"><summary>{% if selected_levels %}Выбрано: {{ selected_levels|length }}{% else %}Все уровни{% endif %}</summary><div class="multi-filter-options"><label class="multi-filter-option"><input type="checkbox" name="level" value="ERROR" {% if 'ERROR' in selected_levels %}checked{% endif %}><span>ERROR</span></label><label class="multi-filter-option"><input type="checkbox" name="level" value="WARNING" {% if 'WARNING' in selected_levels %}checked{% endif %}><span>WARNING</span></label></div></details></div>
+    <button class="btn btn-primary" type="submit">Показать</button>
+  </form>
+</section>
+<section class="card report-actions-card"><div><h2>Выгрузка исходных сообщений</h2><p class="muted">Выгрузки содержат отдельные события, а не только группы.</p></div><div class="actions">
+<a class="btn" href="{{ url_for('log_events_download', file_format='txt', range=preset, start_date=period_form.start_date, start_time=period_form.start_time, end_date=period_form.end_date, end_time=period_form.end_time, lane_id=selected_lanes, level=selected_levels) }}">TXT</a>
+<a class="btn" href="{{ url_for('log_events_download', file_format='csv', range=preset, start_date=period_form.start_date, start_time=period_form.start_time, end_date=period_form.end_date, end_time=period_form.end_time, lane_id=selected_lanes, level=selected_levels) }}">CSV</a>
+<a class="btn" href="{{ url_for('log_events_download', file_format='json', range=preset, start_date=period_form.start_date, start_time=period_form.start_time, end_date=period_form.end_date, end_time=period_form.end_time, lane_id=selected_lanes, level=selected_levels) }}">JSON</a>
+</div></section>
+<section class="stats-section"><div class="stats-grid percentage-grid">
+  <div class="stat-card"><span>Всего сообщений</span><strong>{{ metric(result.summary, 'total') }}</strong></div>
+  <div class="stat-card bad"><span>ERROR</span><strong>{{ metric(result.summary, 'error') }}</strong></div>
+  <div class="stat-card warn"><span>WARNING</span><strong>{{ metric(result.summary, 'warning') }}</strong></div>
+</div></section>
+<section class="card table-card"><div class="output-header"><div><h2>Группы сообщений</h2><p class="muted">Нажмите на строку, чтобы открыть все сообщения выбранного компонента на этой полосе.</p></div><span class="counter">{{ result.groups|length }}</span></div><div class="table-wrap table-scroll-large"><table class="report-table log-event-groups-table"><thead><tr><th>Полоса</th><th>Источник</th><th>Всего, доля</th><th>ERROR в группе</th><th>WARNING в группе</th><th>Первое сообщение</th><th>Последнее сообщение</th><th>Последний текст</th></tr></thead><tbody>
+{% for row in result.groups %}{% set group_url = url_for('log_event_group_view',lane_id=row.lane_id,source=row.source,range=preset,start_date=period_form.start_date,start_time=period_form.start_time,end_date=period_form.end_date,end_time=period_form.end_time,level=selected_levels,return_to=request.full_path) %}<tr class="clickable-table-row" tabindex="0" role="link" data-href="{{ group_url }}"><td><strong>Полоса {{ row.lane_id }}</strong></td><td><code>{{ row.source or 'Источник не указан' }}</code></td><td>{{ row.total }} ({{ '%.2f'|format(row.total_pct) }}%)</td><td>{{ row.errors }} ({{ '%.2f'|format(row.error_pct) }}%)</td><td>{{ row.warnings }} ({{ '%.2f'|format(row.warning_pct) }}%)</td><td class="nowrap">{{ row.first_event_ts|ru_datetime(milliseconds=True) }}</td><td class="nowrap">{{ row.last_event_ts|ru_datetime(milliseconds=True) }}</td><td class="wrap-detail">{{ row.latest_message }}</td></tr>{% else %}<tr><td colspan="8" class="empty-cell">Сообщения не найдены.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

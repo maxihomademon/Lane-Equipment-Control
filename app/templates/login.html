@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Вход — {{ app_title }}{% endblock %}
+{% block content %}
+<section class="login-card" aria-labelledby="login-title">
+  <img src="{{ url_for('static', filename='R_LOGO_B.svg') }}" width="154" height="70" alt="Рутолл">
+  <h1 id="login-title">{{ app_title }}</h1>
+  {% include '_alerts.html' %}
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Имя пользователя
+      <input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"
+             value="{{ request.form.get('username', '') }}" required {% if not request.form.get('username') %}autofocus{% endif %}>
+    </label>
+    <label>Пароль
+      <input name="password" type="password" autocomplete="current-password" required {% if request.form.get('username') %}autofocus{% endif %}>
+    </label>
+    <button class="btn btn-primary" type="submit">Войти</button>
+  </form>
+</section>
+{% endblock %}

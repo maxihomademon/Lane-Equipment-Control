@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_package_macros.html" import package_status %}
+{% block title %}Версии пакетов — {{ app_title }}{% endblock %}
+{% block content %}
+<div class="breadcrumbs"><a href="{{ url_for('summary_view') }}">Сводная статистика</a><span>/</span><span>Версии пакетов</span></div>
+<div class="page-header"><div><h1>Версии пакетов на полосах</h1><p class="muted">Пакеты задаются в <code>config/config.yml</code>. Перед проверкой можно выбрать нужные полосы и пакеты.</p></div></div>
+
+<section class="card package-check-card">
+  <form method="post" action="{{ url_for('package_versions_check') }}" class="stack" id="package-version-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="package-selector-header"><div><h2>Полосы</h2><p class="muted">SSH-настройки берутся из конфигурации каждой полосы.</p></div><button class="btn btn-small" type="button" data-toggle-group="lane-checkbox">Выбрать/снять все</button></div>
+    <div class="checkbox-grid lane-checkbox-grid">
+      {% set selected_lanes = result["lane_ids"] if result else lanes|map(attribute='id')|map('string')|list %}
+      {% for lane in lanes %}
+      <label class="selection-checkbox"><input class="lane-checkbox" type="checkbox" name="lane_id" value="{{ lane.id }}" {% if lane.id|string in selected_lanes %}checked{% endif %}><span><strong>{{ lane.name }}</strong><small>{{ lane.ssh.host }}</small></span></label>
+      {% endfor %}
+    </div>
+
+    <div class="package-selector-header"><div><h2>Пакеты</h2><p class="muted">В списке отображаются только имена, разрешённые конфигурацией.</p></div><button class="btn btn-small" type="button" data-toggle-group="package-checkbox">Выбрать/снять все</button></div>
+    <div class="checkbox-grid package-checkbox-grid">
+      {% set selected_packages = result["packages"] if result else packages %}
+      {% for package in packages %}
+      <label class="selection-checkbox"><input class="package-checkbox" type="checkbox" name="package" value="{{ package }}" {% if package in selected_packages %}checked{% endif %}><span><code>{{ package }}</code></span></label>
+      {% else %}
+      <div class="alert alert-warning">В <code>package_versions.packages</code> не задано ни одного пакета.</div>
+      {% endfor %}
+    </div>
+    <div class="actions"><button class="btn btn-primary" type="submit" {% if not packages %}disabled{% endif %}>Проверить выбранные полосы</button><a class="btn" href="{{ url_for('summary_view') }}">Вернуться в сводную</a></div>
+  </form>
+</section>
+
+{% if result %}
+<section class="stats-section">
+  <div class="section-header"><div><h2>Последние данные по полосам</h2><p class="muted">{{ result["checked_at"]|ru_datetime }}</p></div><div class="actions compact-actions"><a class="btn" href="{{ url_for('package_versions_download', file_format='csv') }}">CSV</a><a class="btn" href="{{ url_for('package_versions_download', file_format='json') }}">JSON</a></div></div>
+  <div class="stats-grid percentage-grid">
+    <div class="stat-card"><span>Проверено полос</span><strong>{{ result_summary|metric_text('lanes') }}</strong></div>
+    <div class="stat-card good"><span>SSH доступен</span><strong>{{ result_summary|metric_text('reachable') }}</strong></div>
+    <div class="stat-card bad"><span>Полосы с ошибками</span><strong>{{ result_summary|metric_text('errors') }}</strong></div>
+    <div class="stat-card good"><span>Установлено</span><strong>{{ result_summary.installed }} ({{ '%.2f'|format(result_summary.installed_pct) }}%)</strong></div>
+    <div class="stat-card warn"><span>Не установлено</span><strong>{{ result_summary.missing }} ({{ '%.2f'|format(result_summary.missing_pct) }}%)</strong></div>
+  </div>
+</section>
+
+<section class="card table-card package-version-summary-card"><div class="output-header"><h2>Распределение версий</h2></div><div class="table-wrap"><table class="report-table compact-package-table"><thead><tr><th>Пакет</th><th>Найденные версии</th><th>Не установлен</th><th>Ошибки узлов</th></tr></thead><tbody>
+{% for item in result_summary.packages %}<tr><td><code>{{ item.name }}</code></td><td>{% if item.versions %}{% for version, count in item.versions.items() %}<span class="version-badge">{{ version }} — {{ item.version_metrics.get(version) }}</span>{% endfor %}{% else %}—{% endif %}</td><td>{{ item.missing }} ({{ '%.2f'|format(item.missing_pct) }}%)</td><td>{{ item.errors }} ({{ '%.2f'|format(item.errors_pct) }}%)</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card table-card"><div class="output-header"><h2>Версии по полосам</h2><span class="counter">{{ result["items"]|length }}</span></div><div class="table-wrap table-scroll-large"><table class="report-table package-version-table"><thead><tr><th>Полоса</th><th>Хост</th><th>Проверено</th><th>SSH</th>{% for package in result["packages"] %}<th>{{ package }}</th>{% endfor %}<th>Ошибка</th></tr></thead><tbody>
+{% for item in result["items"] %}<tr class="{% if item.error %}package-host-error{% endif %}"><td><strong>{{ item.lane_name }}</strong></td><td>{{ item.user }}@{{ item.host }}:{{ item.port }}</td><td>{{ item.checked_at|ru_datetime if item.checked_at else '—' }}</td><td>{% if item.reachable is none %}<span class="status-pill">не проверялся</span>{% elif item.reachable %}<span class="status-pill ok">доступен</span>{% else %}<span class="status-pill bad">ошибка</span>{% endif %}</td>
+{% for package in result["packages"] %}
+  {% set info = item.packages.get(package, {}) %}
+  <td class="package-status package-status-{{ info.status or 'unknown' }}">
+    {{ package_status(info.status, info.version) }}
+    {% if info.checked_at and info.checked_at != item.checked_at %}
+    <div class="cell-detail">{{ info.checked_at|ru_datetime }}</div>
+    {% endif %}
+    {% if info.error and info.error != item.error %}
+    <div class="cell-detail error-text">{{ info.error }}</div>
+    {% endif %}
+  </td>
+{% endfor %}
+<td class="error-text wrap-detail">{{ item.error or '' }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% else %}
+<section class="card"><h2>Результатов пока нет</h2><p class="muted">Выберите полосы и пакеты, затем запустите проверку.</p></section>
+{% endif %}
+
+{% endblock %}

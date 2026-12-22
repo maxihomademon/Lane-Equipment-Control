@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Операция — {{ operation.title }}{% endblock %}
+{% block content %}
+<nav class="breadcrumbs">
+  <a href="{{ url_for('index') }}">Полосы</a>
+  {% if operation.lane_id %}
+  <span>/</span>
+  <a href="{{ url_for('lane_view', lane_id=operation.lane_id) }}">Полоса {{ operation.lane_id }}</a>
+  {% endif %}
+  <span>/</span><span>Операция</span>
+</nav>
+<section class="card operation-page" data-api="{{ url_for('operation_api', operation_id=operation.id) }}" data-operation-id="{{ operation.id }}" data-operation-status="{{ operation.status }}">
+  <span id="operation-status" class="status-pill {{ 'ok' if operation.status == 'completed' else 'bad' if operation.status == 'failed' else 'warn-pill' }}">{{ {'running':'Выполняется','queued':'В очереди','completed':'Завершена','failed':'Ошибка'}.get(operation.status, operation.status) }}</span>
+  <div id="operation-warning" class="alert alert-warning" role="status" hidden>Не удалось обновить состояние. Повторяем запрос автоматически.</div>
+  <h1 id="operation-title">{{ operation.title }}</h1>
+  <p class="muted" id="operation-message" role="status">{{ operation.message }}</p>
+  <div class="progress-track progress-track-large" aria-label="Прогресс операции">
+    <div class="progress-bar" id="operation-progress-bar" style="width: {{ operation.percent }}%"></div>
+  </div>
+  <div class="operation-progress-meta">
+    <strong id="operation-percent">{{ '%.1f'|format(operation.percent) }}%</strong>
+    <span id="operation-stage">{{ operation.stage }}</span>
+    <span id="operation-counter">{{ operation.current }} / {{ operation.total }}</span>
+  </div>
+  <div class="alert alert-danger {% if not operation.error %}hidden{% endif %}" id="operation-error">{{ operation.error }}</div>
+  {% if operation.result %}
+  <section class="operation-result">
+    <h2>Результат</h2>
+    {% if operation.result.command %}<p><code>{{ operation.result.command }}</code></p>{% endif %}
+    {% if operation.result.exit_code is defined %}<p><strong>Код завершения:</strong> {{ operation.result.exit_code }}</p>{% endif %}
+    {% if operation.result.stdout %}<h3>STDOUT</h3><pre>{{ operation.result.stdout }}</pre>{% endif %}
+    {% if operation.result.stderr %}<h3>STDERR</h3><pre class="stderr">{{ operation.result.stderr }}</pre>{% endif %}
+    {% if operation.result.exit_code is not defined and not operation.result.stdout and not operation.result.stderr %}<pre>{{ operation.result|tojson(indent=2) }}</pre>{% endif %}
+  </section>
+  {% endif %}
+  <div class="actions">
+    {% if operation.metadata.get('return_url') %}
+    <a class="btn btn-primary" href="{{ operation.metadata.get('return_url') }}" id="operation-return-link">{{ operation.metadata.get('return_label', '← Вернуться') }}</a>
+    {% endif %}
+    {% if operation.lane_id %}
+    <a class="btn btn-primary" href="{{ url_for('lane_view', lane_id=operation.lane_id) }}" id="operation-lane-link">← Вернуться на карточку полосы {{ operation.lane_id }}</a>
+    {% endif %}
+    {% if operation.result_url %}
+    <a class="btn" href="{{ operation.result_url }}" id="operation-result-link">Перейти к результату</a>
+    {% endif %}
+    <a class="btn" href="{{ url_for('operations_view') }}">Все операции</a>
+    <a class="btn" href="{{ url_for('summary_view') }}">Сводная статистика</a>
+  </div>
+</section>
+{% endblock %}

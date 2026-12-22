@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ service.name }} — {{ lane.get('name', lane.id) }}{% endblock %}
+{% block content %}
+<nav class="breadcrumbs">
+  <a href="{{ url_for('index') }}">Полосы</a><span>/</span>
+  <a href="{{ url_for('lane_view', lane_id=lane.id) }}">{{ lane.get('name', lane.id) }}</a><span>/</span>
+  <span>{{ service.name }}</span>
+</nav>
+
+<div class="page-header service-page-header">
+  <div>
+    <span class="meta">СИСТЕМНАЯ СЛУЖБА</span>
+    <h1>{{ service.name }}</h1>
+    <p class="muted">{{ service.description or 'Независимая systemd-служба контроллера полосы.' }}</p>
+  </div>
+  <a class="btn" href="{{ url_for('lane_view', lane_id=lane.id) }}">← К карточке полосы</a>
+</div>
+
+<section class="card service-status-card">
+  <div class="service-status-summary">
+    {% set status = current.get('status', 'not_checked') %}
+    <span class="service-state service-state-large service-state-{{ status }}">
+      <span class="service-state-dot"></span>
+      {{ service_status_names.get(status, status) }}
+    </span>
+    <div>
+      <strong>{{ service.unit }}</strong>
+      <p class="muted">Последняя проверка: {% if current.checked_at %}{{ current.checked_at|ru_datetime }}{% else %}не выполнялась{% endif %}</p>
+    </div>
+  </div>
+  {% if current.error %}<div class="alert alert-warning">{{ current.error }}</div>{% endif %}
+  <dl class="details service-details">
+    <dt>LoadState</dt><dd>{{ current.load_state or 'unknown' }}</dd>
+    <dt>ActiveState</dt><dd>{{ current.active_state or 'unknown' }}</dd>
+    <dt>SubState</dt><dd>{{ current.sub_state or 'unknown' }}</dd>
+    <dt>Автозапуск</dt><dd>{{ current.unit_file_state or 'unknown' }}</dd>
+    <dt>Последнее изменение</dt><dd>{% if current.changed_at %}{{ current.changed_at|ru_datetime }}{% else %}нет данных{% endif %}</dd>
+  </dl>
+</section>
+
+<section class="card actions-card">
+  <h2>Действия</h2>
+  <div class="actions">
+    <form method="post" action="{{ url_for('lane_service_status_action', lane_id=lane.id, service_id=service.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn" type="submit">Подробный статус</button>
+    </form>
+    <form method="post" action="{{ url_for('lane_service_logs_action', lane_id=lane.id, service_id=service.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn" type="submit">Посмотреть журнал</button>
+    </form>
+    <form method="post" action="{{ url_for('lane_service_restart_action', lane_id=lane.id, service_id=service.id) }}" data-confirm="Перезапустить {{ service.unit }} на полосе {{ lane.id }}?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-danger" type="submit" disabled data-restart>Перезапустить службу</button>
+    </form>
+  </div>
+</section>
+
+<section class="card table-card">
+  <div class="output-header"><h2>История изменения состояния</h2><span class="counter">{{ history|length }}</span></div>
+  <div class="table-wrap">
+    <table class="report-table compact-service-history">
+      <thead><tr><th>Состояние</th><th>ActiveState</th><th>SubState</th><th>Первое обнаружение</th><th>Последнее подтверждение</th><th>Ошибка</th></tr></thead>
+      <tbody>
+      {% for item in history %}
+        <tr>
+          <td><span class="service-state service-state-{{ item.status }}"><span class="service-state-dot"></span>{{ service_status_names.get(item.status, item.status) }}</span></td>
+          <td>{{ item.active_state }}</td>
+          <td>{{ item.sub_state }}</td>
+          <td class="nowrap">{{ item.first_seen_at|ru_datetime }}</td>
+          <td class="nowrap">{{ item.last_seen_at|ru_datetime }}</td>
+          <td>{{ item.error or '—' }}</td>
+        </tr>
+      {% else %}
+        <tr><td class="empty-cell" colspan="6">История появится после первой проверки.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

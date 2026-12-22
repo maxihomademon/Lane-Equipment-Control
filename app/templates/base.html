@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ app_title }}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=app_version) }}">
+  <script defer src="{{ url_for('static', filename='app.js', v=app_version) }}"></script>
+</head>
+<body{% if request.endpoint == 'login' %} class="login-page"{% endif %}>
+  {% if current_user.is_authenticated %}
+  <a class="skip-link" href="#content">Перейти к содержимому</a>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="{{ url_for('index') }}">
+        <img src="{{ url_for('static', filename='R_LOGO_B.svg') }}" width="110" height="50" alt="Рутолл">
+        <span>{{ app_title }}</span>
+      </a>
+      <div class="userbar">
+        <span>{{ current_user.id }}</span>
+        <form method="post" action="{{ url_for('logout') }}" data-no-progress>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="link-button" type="submit">Выйти</button>
+        </form>
+      </div>
+    </div>
+    <div class="container nav-row">
+      <button class="menu-toggle" type="button" aria-controls="main-nav" aria-expanded="false" hidden>
+        <span aria-hidden="true">☰</span> Разделы
+      </button>
+      <nav class="main-nav" id="main-nav" aria-label="Основное меню">
+        {% set menu = [
+          ('index', 'Полосы', ['index','lane_view','lane_service_view','equipment_view']),
+          ('summary_view', 'Сводная статистика', ['summary_view','lane_statistics_view','transaction_detail_view','antenna_report_view','classifier_report_view']),
+          ('package_versions_view', 'Версии пакетов', ['package_versions_view','lane_package_versions_view']),
+          ('log_events_view', 'Ошибки и предупреждения', ['log_events_view','log_event_group_view']),
+          ('operations_view', 'Операции', ['operations_view','operation_view'])
+        ] %}
+        {% for endpoint, label, active in menu if endpoint != 'package_versions_view' or package_monitor_enabled|default(true) %}
+          <a href="{{ url_for(endpoint) }}"{% if request.endpoint in active %} aria-current="{{ 'page' if request.endpoint == endpoint else 'location' }}"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+      {% if request.endpoint != 'index' %}
+      <a class="nav-back-button" id="global-back-button" href="{{ url_for('index') }}">← Назад</a>
+      {% endif %}
+    </div>
+    <section class="global-progress-panel hidden" id="global-progress-panel"
+             data-api="{{ url_for('active_operations_api') }}" aria-live="polite">
+      <a class="container global-progress-content" href="{{ url_for('operations_view') }}">
+        <span class="global-progress-text"><strong id="global-progress-title"></strong><span id="global-progress-message"></span></span>
+        <span class="progress-track"><span class="progress-bar" id="global-progress-bar"></span></span>
+        <span id="global-progress-percent"></span>
+      </a>
+    </section>
+    <div id="session-notice" class="alert alert-warning" role="alert" hidden>
+      Сеанс завершён. <a href="{{ url_for('login') }}">Войти снова</a>
+    </div>
+  </header>
+  {% endif %}
+  <main class="container page" id="content">
+    {% if request.endpoint != 'login' %}{% include '_alerts.html' %}{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  {% if current_user.is_authenticated %}
+  <button class="scroll-top-button" type="button" id="scroll-top-button" aria-label="Наверх" title="Наверх" hidden>↑</button>
+  <div class="operation-overlay hidden" id="operation-overlay" role="status">
+    <div class="operation-overlay-card">
+      <strong id="operation-overlay-title">Выполняется операция</strong>
+      <span id="operation-overlay-message">Обработка запроса…</span>
+      <div class="progress-track"><div class="progress-bar progress-indeterminate"></div></div>
+    </div>
+  </div>
+  {% endif %}
+  <footer class="app-footer">Версия {{ app_version }}</footer>
+</body>
+</html>

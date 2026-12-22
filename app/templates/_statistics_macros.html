@@ -1,0 +1,140 @@
+{% macro metric(values, key) -%}
+  {{ values|metric_text(key) }}
+{%- endmacro %}
+
+{% macro multi_filter(spec, options, selected, labels) -%}
+<div class="multi-filter-field">
+  <span class="filter-field-title">{{ spec.title }}</span>
+  <details class="multi-filter">
+    <summary>{% if selected %}Выбрано: {{ selected|length }}{% else %}Все значения{% endif %}</summary>
+    <div class="multi-filter-options">
+      <label class="multi-filter-option">
+        <input type="checkbox" name="{{ spec.key }}" value="__empty__" {% if '__empty__' in selected %}checked{% endif %}>
+        <span>Не указано</span>
+      </label>
+      {% if spec.allow_nonempty %}
+      <label class="multi-filter-option">
+        <input type="checkbox" name="{{ spec.key }}" value="__nonempty__" {% if '__nonempty__' in selected %}checked{% endif %}>
+        <span>Любое непустое значение</span>
+      </label>
+      {% endif %}
+      {% for value in options if value %}
+      {% set label = labels.get(value, value) %}
+      <label class="multi-filter-option {% if 'неизвестное или служебное' in label %}unknown-filter-option{% endif %}">
+        <input type="checkbox" name="{{ spec.key }}" value="{{ value }}" {% if value in selected %}checked{% endif %}>
+        <span>{{ label }}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </details>
+</div>
+{%- endmacro %}
+
+
+{% macro vehicleuuid_search(selected) -%}
+<label class="vehicleuuid-search-field">Поиск по vehicleuuid
+  <input type="search" name="vehicleuuid" value="{{ selected }}" placeholder="UUID или его часть" autocomplete="off">
+</label>
+{%- endmacro %}
+
+{% macro period_fields(preset, period_form) -%}
+<label>Готовый период
+  <select name="range" id="range-select">
+    <option value="hour" {% if preset=='hour' %}selected{% endif %}>Последний час</option>
+    <option value="day" {% if preset=='day' %}selected{% endif %}>Сегодня, с 00:00</option>
+    <option value="week" {% if preset=='week' %}selected{% endif %}>Текущая неделя, с понедельника</option>
+    <option value="custom" {% if preset=='custom' %}selected{% endif %}>Указать вручную</option>
+  </select>
+</label>
+<label>Дата начала<input class="manual-period" type="text" name="start_date" value="{{ period_form.start_date }}" placeholder="ДД.ММ.ГГГГ"></label>
+<label>Время начала<input class="manual-period" type="time" name="start_time" value="{{ period_form.start_time }}"></label>
+<label>Дата окончания<input class="manual-period" type="text" name="end_date" value="{{ period_form.end_date }}" placeholder="ДД.ММ.ГГГГ"></label>
+<label>Время окончания<input class="manual-period" type="time" name="end_time" value="{{ period_form.end_time }}"></label>
+{%- endmacro %}
+
+{% macro timeline_table(title, rows) -%}
+<section class="card table-card timeline-card">
+  <div class="output-header">
+    <div><h2>{{ title }}</h2><p class="muted">Процент в столбце «Проезды» — доля от всего выбранного периода. Остальные проценты рассчитаны внутри строки.</p></div>
+    <span class="counter">{{ rows|length }}</span>
+  </div>
+  <div class="table-wrap timeline-table-wrap">
+    <table class="report-table timeline-table">
+      <thead><tr>
+        <th>Период</th><th>Проезды, доля периода</th>
+        <th>Обе антенны</th><th>Только въезд</th><th>Только выезд</th><th>Ни одна</th>
+        <th>С ГРНЗ</th><th>Без ГРНЗ</th><th>Штрихкод</th>
+        <th>Классы совпали</th><th>Классы не совпали</th>
+        <th>Все петли</th><th>Часть петель</th><th>Аномалия петель</th>
+      </tr></thead>
+      <tbody>
+      {% for row in rows %}
+      <tr>
+        <td class="nowrap"><strong>{{ row.label }}</strong></td>
+        <td>{{ row.period_share_metric }}</td>
+        <td>{{ metric(row,'both') }}</td><td>{{ metric(row,'entry_only') }}</td>
+        <td>{{ metric(row,'exit_only') }}</td><td>{{ metric(row,'neither') }}</td>
+        <td>{{ metric(row,'with_plate') }}</td><td>{{ metric(row,'without_plate') }}</td>
+        <td>{{ metric(row,'barcode_68') }}</td><td>{{ metric(row,'classifier_ok') }}</td>
+        <td>{{ metric(row,'classifier_mismatch') }}</td>
+        <td>{{ metric(row,'loop_complete') }}</td><td>{{ metric(row,'loop_partial') }}</td><td>{{ metric(row,'loop_anomaly') }}</td>
+      </tr>
+      {% else %}<tr><td colspan="14" class="empty-cell">Нет данных за выбранный период.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{%- endmacro %}
+
+{% macro issue_sort(sort_value, sort_names) -%}
+<label>Сортировка транзакций
+  <select name="sort">
+  {% for value, title in sort_names.items() %}
+    <option value="{{ value }}" {% if sort_value == value %}selected{% endif %}>{{ title }}</option>
+  {% endfor %}
+  </select>
+</label>
+{%- endmacro %}
+
+{% macro statistics_filters(dashboard, transactions, preset, period_form, reset_url, single_lane=false) -%}
+{% set selected = namespace(count=0) %}
+{% for key, values in dashboard.filters.items() if not (single_lane and key == 'lane_id') %}
+  {% if values|select|list %}{% set selected.count = selected.count + 1 %}{% endif %}
+{% endfor %}
+<details class="card report-filter-card statistics-filters" open>
+  <summary>
+    Период и фильтры
+    {% if selected.count == 1 and dashboard.filters.get('pasage_observ_code') == ['0'] %}
+      <span>Код проезда 0</span>
+    {% elif selected.count %}
+      <span>Применено фильтров: {{ selected.count }}</span>
+    {% endif %}
+    <span class="report-period">
+      <time>{{ dashboard.start|ru_datetime }}</time> — <time>{{ dashboard.end|ru_datetime }}</time>
+    </span>
+  </summary>
+  <form method="get" class="report-filter summary-filter-extended" id="statistics-filter-form">
+    <input type="hidden" name="filters_applied" value="1">
+    {{ period_fields(preset, period_form) }}
+    {{ vehicleuuid_search((dashboard.filters.get("vehicleuuid", [])|first) or "") }}
+    {% for spec in dashboard.filter_specs if not (single_lane and spec.key == 'lane_id') %}
+      {{ multi_filter(spec, dashboard.filter_options.get(spec.key, []), dashboard.filters.get(spec.key, []), dashboard.filter_labels.get(spec.key, {})) }}
+    {% endfor %}
+    {{ issue_sort(transactions.sort, transactions.sort_names) }}
+    <div class="summary-filter-actions">
+      <button class="btn btn-primary" type="submit">Построить</button>
+      <a class="btn" href="{{ reset_url }}">{{ 'Сбросить' if single_lane else 'Сбросить к коду проезда 0' }}</a>
+    </div>
+  </form>
+</details>
+{%- endmacro %}
+
+{% macro pagination(transactions) -%}
+  {% if transactions.pages|default(1) > 1 %}
+  <nav class="pagination" aria-label="Страницы транзакций">
+    {% if transactions.prev_url %}<a class="btn btn-small" rel="prev" href="{{ transactions.prev_url }}">← Назад</a>{% endif %}
+    <span>Страница {{ transactions.page }} из {{ transactions.pages }}</span>
+    {% if transactions.next_url %}<a class="btn btn-small" rel="next" href="{{ transactions.next_url }}">Далее →</a>{% endif %}
+  </nav>
+  {% endif %}
+{%- endmacro %}

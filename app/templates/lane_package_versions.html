@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_package_macros.html" import package_status %}
+{% block title %}Версии пакетов — {{ lane.get('name', lane.id) }}{% endblock %}
+{% block content %}
+<nav class="breadcrumbs">
+  <a href="{{ url_for('index') }}">Полосы</a><span>/</span>
+  <a href="{{ url_for('lane_view', lane_id=lane.id) }}">{{ lane.get('name', lane.id) }}</a>
+  <span>/</span><span>Версии пакетов</span>
+</nav>
+<div class="page-header">
+  <div>
+    <h1>{{ lane.get('name', lane.id) }} — версии пакетов</h1>
+    <p class="muted">В истории сохраняются изменения версии или состояния пакета.</p>
+  </div>
+  {% if packages and package_versions_enabled|default(true) %}
+  <form method="post" action="{{ url_for('lane_package_versions_check', lane_id=lane.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-primary" type="submit">Проверить сейчас</button>
+  </form>
+  {% else %}
+  <p class="muted">Для этой полосы проверка пакетов отключена или список пакетов пуст.</p>
+  {% endif %}
+</div>
+
+{% for rows, is_history in [(current, false), (history, true)] %}
+<section class="card table-card">
+  <div class="output-header">
+    <h2>{{ 'История изменений' if is_history else 'Текущие версии' }}</h2>
+    <span class="counter">{{ rows|length }}</span>
+  </div>
+  <div class="table-wrap{% if is_history %} table-scroll-large{% endif %}">
+    <table class="report-table">
+      <thead>
+        <tr>
+          <th>Пакет</th><th>Состояние</th><th>Версия</th>
+          <th>{{ 'Впервые обнаружено' if is_history else 'Изменилась' }}</th>
+          <th>{{ 'Последнее подтверждение' if is_history else 'Проверена' }}</th>
+          <th>Диагностика</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in rows %}
+        <tr>
+          <td><code>{{ item.package_name }}</code></td>
+          <td>{{ package_status(item.status) }}</td>
+          <td><strong>{{ item.version or '—' }}</strong></td>
+          <td class="nowrap">{{ (item.first_seen_at if is_history else item.changed_at)|ru_datetime }}</td>
+          <td class="nowrap">{{ (item.last_seen_at if is_history else item.checked_at)|ru_datetime }}</td>
+          <td class="error-text">{{ item.error or '—' }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" class="empty-cell">{{ 'Изменений пока нет.' if is_history else 'Проверка ещё не выполнялась.' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

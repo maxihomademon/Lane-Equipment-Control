@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Операции — {{ app_title }}{% endblock %}
+{% block content %}
+<div class="page-header"><div><h1>Операции</h1><p class="muted">История фонового сбора, сверок MariaDB и проверок пакетов.</p></div></div>
+<section class="card table-card"><div class="output-header"><h2>Последние операции</h2><span class="counter">{{ operations|length }}</span></div><div class="table-wrap table-scroll-large"><table class="report-table"><thead><tr><th>Создана</th><th>Операция</th><th>Полоса</th><th>Состояние</th><th>Этап</th><th>Прогресс</th><th>Сообщение</th><th>Длительность</th></tr></thead><tbody>
+{% for item in operations %}<tr class="transaction-row {% if item.status == 'failed' %}transaction-danger{% elif item.status == 'completed' %}transaction-success{% else %}transaction-warning{% endif %}">
+<td class="nowrap">{{ item.created_at|ru_datetime }}</td><td><a href="{{ url_for('operation_view', operation_id=item.id) }}">{{ item.title }}</a><div class="cell-detail"><code>{{ item.kind }}</code></div></td><td>{{ item.lane_id or '—' }}</td><td><span class="status-pill {% if item.status=='completed' %}ok{% elif item.status=='failed' %}bad{% else %}warn-pill{% endif %}">{{ {'running':'Выполняется','queued':'В очереди','completed':'Завершена','failed':'Ошибка'}.get(item.status, item.status) }}</span></td><td>{{ item.stage or '—' }}</td><td><strong>{{ '%.1f'|format(item.percent) }}%</strong><div class="progress-track operation-table-progress"><div class="progress-bar" style="width:{{ item.percent }}%"></div></div></td><td class="wrap-detail">{{ item.message }}{% if item.error %}<div class="cell-detail error-text">{{ item.error }}</div>{% endif %}</td><td class="nowrap">{% if item.started_at and item.finished_at %}{{ item.duration_seconds }} с{% elif item.started_at %}выполняется{% else %}ожидание{% endif %}</td>
+</tr>{% else %}<tr><td colspan="8" class="empty-cell">Операции отсутствуют.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

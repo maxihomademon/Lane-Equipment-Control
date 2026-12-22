@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Транзакция {{ item.transaction_count or item.vehicleuuid }}{% endblock %}
+{% block content %}
+<nav class="breadcrumbs"><a href="{{ url_for('lane_statistics_view',lane_id=lane.id) }}">{{ lane.name }}</a><span>/</span><span>Транзакция</span></nav>
+<div class="detail-back-row"><a class="btn" href="{{ return_to }}">← Назад к списку</a></div>
+<div class="page-header"><div><h1>Транзакция {{ item.transaction_count or 'без номера' }}</h1><p class="muted">{{ item.transaction_ts|ru_datetime(milliseconds=True) }} · <code>{{ item.vehicleuuid }}</code></p></div><div class="actions"><a class="btn" href="{{ url_for('transaction_download',lane_id=lane.id,file_format='txt',ts=item.transaction_ts,vehicleuuid=item.vehicleuuid,transaction_count=item.transaction_count) }}">TXT</a><a class="btn" href="{{ url_for('transaction_download',lane_id=lane.id,file_format='json',ts=item.transaction_ts,vehicleuuid=item.vehicleuuid,transaction_count=item.transaction_count) }}">JSON</a></div></div>
+
+<section class="card"><div class="stats-grid"><div class="stat-card"><span>ГРНЗ</span><strong>{{ item.effective_plate or '—' }}</strong></div><div class="stat-card"><span>PAN</span><strong>{{ item.mop_number or '—' }}</strong></div><div class="stat-card"><span>Антенны</span><strong>{{ antenna_code_names.get(item.antenna_code,item.antenna_code) }}</strong></div><div class="stat-card"><span>Физические петли</span><strong>{{ loop_code_names.get(item.loop_code,item.loop_code or '—') }}</strong><small>ENTRY {{ item.loop_entry_count }} · PAYMENT {{ item.loop_payment_count }} · EXIT {{ item.loop_exit_count }}</small></div><div class="stat-card"><span>Классификация</span><strong>{{ item.pre_class or '—' }} / {{ item.post_class or '—' }}</strong></div></div></section>
+
+<section class="card transaction-fields-card"><h2>Структурированные поля</h2><dl class="details transaction-details-grid">
+<dt>Результат проезда</dt><dd>{{ code_label_value(item.pasage_observ_code,observ_code_names) }}<div class="cell-detail">Источник: {{ item.field_sources.pasage_observ_code }}</div></dd>
+<dt>Результат оплаты</dt><dd>{{ code_label_value(item.mop_observ_code,mop_observ_code_names) }}<div class="cell-detail">Источник: {{ item.field_sources.mop_observ_code }}</div></dd>
+<dt>Тип оплаты</dt><dd>{{ code_label_value(item.mop_type,mop_type_names) }}<div class="cell-detail">Источник: {{ item.field_sources.mop_type }}</div></dd>
+<dt>Режим полосы</dt><dd>{{ code_label_value(item.lane_mode,lane_mode_names) }}<div class="cell-detail">Источник: {{ item.field_sources.lane_mode }}</div></dd>
+<dt>Класс ТС</dt><dd>{{ item.vehicle_class or '—' }}</dd>
+<dt>Добавление ТС</dt><dd>{{ item.device_add_vehicle or '—' }}</dd>
+<dt>Подтверждение класса</dt><dd>{{ item.device_set_class or '—' }}</dd>
+<dt>Удаление ТС</dt><dd>{{ item.device_delete_vehicle or '—' }}</dd>
+<dt>Физические петли</dt><dd>{{ loop_code_names.get(item.loop_code,item.loop_code or '—') }}{% if item.loop_anomaly_count %}<div class="cell-detail">Аномалий: {{ item.loop_anomaly_count }}</div>{% endif %}</dd>
+<dt>Сопоставление MariaDB</dt><dd>{{ mariadb_status_names.get(item.mariadb_status,item.mariadb_status or '—') }}</dd>
+<dt>Проблемы</dt><dd>{{ item.issues|join(', ') if item.issues else 'Нет' }}</dd>
+</dl></section>
+
+<section class="card loop-detail-section">
+<div class="output-header"><div><h2>Сработки физических петель</h2><p class="muted">Интервалы ENTRY, PAYMENT и EXIT сопоставлены по vehicleuuid, очереди зон и времени.</p></div><span class="counter">{{ item.loop_intervals|length }}</span></div>
+{% if item.loop_intervals %}
+<div class="table-wrap"><table class="report-table"><thead><tr><th>Петля</th><th>Зажата</th><th>Освобождена</th><th>Длительность</th><th>Результат анализа</th><th>Сопоставление</th><th>UUID</th></tr></thead><tbody>
+{% for loop_event in item.loop_intervals %}<tr class="{% if loop_event.classification not in ['normal','open'] or not loop_event.off_ts %}transaction-warning{% endif %}"><td><strong>{{ loop_event.title }}</strong><div class="cell-detail">{{ loop_event.loop_name|upper }}</div></td><td class="nowrap">{{ loop_event.on_ts|ru_datetime(milliseconds=True) }}</td><td class="nowrap">{{ loop_event.off_ts|ru_datetime(milliseconds=True) if loop_event.off_ts else 'Не освобождена' }}</td><td>{% if loop_event.duration_ms is not none %}{{ loop_event.duration_ms }} мс{% else %}—{% endif %}</td><td>{{ loop_classification_names.get(loop_event.classification,loop_event.classification) }}</td><td>{{ loop_confidence_names.get(loop_event.confidence,loop_event.confidence) }}</td><td><code>{{ loop_event.vehicleuuid or 'не определён' }}</code></td></tr>
+<tr><td colspan="7"><details><summary>Исходные строки этой сработки</summary><pre>{{ loop_event.on_line }}{% if loop_event.evidence_lines %}
+{{ loop_event.evidence_lines|join('\n') }}{% endif %}{% if loop_event.off_line %}
+{{ loop_event.off_line }}{% endif %}</pre></details></td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}<div class="alert alert-warning">Сработки петель для этого проезда не найдены.</div>{% endif %}
+{% if item.loop_excerpt %}<details class="schema-details"><summary>Общий фрагмент журнала петель</summary><pre>{{ item.loop_excerpt }}</pre></details>{% endif %}
+</section>
+
+<section class="card photo-section">
+<div class="output-header"><div><h2>Фотографии проезда из MariaDB</h2><p class="muted">Фотографии загружаются из таблицы <code>photos</code> только при открытии этой транзакции.</p></div><span class="counter">{{ photo_result.photos|length }}</span></div>
+{% if not photo_result.enabled %}<div class="alert alert-warning">Получение фотографий отключено в config.yml.</div>
+{% elif photo_result.error %}<div class="alert alert-warning"><strong>Фотографии недоступны:</strong> {{ photo_result.error }}</div>
+{% elif photo_result.photos %}<div class="photo-gallery">
+{% for photo in photo_result.photos %}<figure class="photo-card">
+{% if photo.blob_available %}<a href="{{ url_for('transaction_photo_view',lane_id=lane.id,ts=item.transaction_ts,vehicleuuid=item.vehicleuuid,transaction_count=item.transaction_count,photo_id=photo.photo_id) }}" target="_blank" rel="noopener"><img loading="lazy" src="{{ url_for('transaction_photo_view',lane_id=lane.id,ts=item.transaction_ts,vehicleuuid=item.vehicleuuid,transaction_count=item.transaction_count,photo_id=photo.photo_id) }}" alt="{{ photo.name }}"></a>
+{% elif photo.external_url %}<a class="btn" href="{{ photo.external_url }}" target="_blank" rel="noopener">Открыть фотографию</a>
+{% else %}<div class="photo-placeholder">В таблице нет бинарного изображения или URL</div>{% endif %}
+<figcaption><strong>{{ photo.name }}</strong><span>{{ photo.timestamp|ru_datetime }}</span><span>ID: {{ photo.photo_id }}{% if photo.size_bytes %} · {{ photo.size_bytes }} байт{% endif %}</span></figcaption>
+</figure>{% endfor %}
+</div>
+{% else %}<p class="muted">Связанные фотографии в таблице photos не найдены.</p>{% endif %}
+{% if photo_result.schema %}<details class="schema-details"><summary>Определённая схема photos</summary><pre>{{ photo_result.schema|tojson(indent=2) }}</pre></details>{% endif %}
+</section>
+
+{% for title,key in [('Транзакция','transaction_line'),('Антенна въезд','entry_line'),('Антенна выезд','exit_line'),('ГРНЗ','plate_line'),('Pre-классификация','pre_line'),('Post-классификация','post_line'),('MariaDB JSON','mariadb_payload')] %}
+<section class="card"><h2>{{ title }}</h2><pre>{{ item.get(key) or 'НЕ НАЙДЕНО' }}</pre></section>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,776 @@
+# Создайте config.yml через scripts/init_config.py. Замените учебные адреса и проверьте список служб.
+app:
+  title: Статистика и управление сервисами полос
+auth:
+  users:
+  - username: admin
+    password_hash: __SET_PASSWORD_HASH__
+ssh_defaults:
+  user: support
+  port: 22
+  key_path: /home/app/.ssh/id_rsa
+  known_hosts: /home/app/.ssh/known_hosts
+  strict_host_key_checking: true
+  connect_timeout: 8
+  command_timeout: 25
+mariadb_defaults:
+  enabled: false
+  required: false
+  host_from_lane_ssh: true
+  port: 3306
+  database: lane
+  table: transactions
+  user_env: LANE_DB_USER
+  password_env: LANE_DB_PASSWORD
+  connect_timeout: 8
+  read_timeout: 60
+  write_timeout: 30
+  batch_size: 300
+  photos:
+    allow_count_only: false
+    enabled: true
+    table: photos
+    limit: 20
+    id_columns:
+    - id
+    - photo_id
+    - uuid
+    - UUID
+    blob_columns:
+    - photo
+    - image
+    - data
+    - content
+    - body
+    - bytes
+    - photo_data
+    - image_data
+    mime_columns:
+    - mime_type
+    - mimetype
+    - content_type
+    - media_type
+    name_columns:
+    - filename
+    - file_name
+    - name
+    - type
+    - camera
+    - source
+    time_columns:
+    - dt
+    - created_at
+    - insert_dt
+    - timestamp
+    - photo_dt
+    url_columns:
+    - url
+    - photo_url
+    - image_url
+    match_columns:
+      vehicleuuid:
+      - vehicleuuid
+      - vehicle_uuid
+      transaction_count:
+      - transaction_count
+      - transaction_no
+      - transaction_number
+      transaction_id:
+      - transaction_id
+      - transactionid
+      - transaction_fk
+      transaction_uuid:
+      - transaction_uuid
+      - transactionuuid
+      - UUID
+      - uuid
+      anpr_id:
+      - anpr_id
+      - anprid
+statistics:
+  enabled: true
+  database_path: /data/statistics.db
+  timezone: Europe/Moscow
+  refresh_interval_minutes: 30
+  full_archive_backfill: true
+  backfill_chunk_days: 1
+  backfill_command_timeout: 1800
+  backfill_max_output_bytes: 251658240
+  refresh_overlap_hours: 26
+  command_timeout: 600
+  retention_days: 365
+  startup_rescan_days: 2
+  loop_analysis:
+    enabled: true
+    short_pulse_ms: 300
+    chatter_gap_ms: 300
+package_versions:
+  enabled: true
+  workers: 10
+  command_timeout: 45
+  max_output_bytes: 2097152
+  cache_path: /data/package_versions.json
+  history_db_path: /data/package_versions.db
+  refresh_interval_minutes: 30
+  history_retention_days: 365
+  packages:
+  - rutoll-barrier-controller
+  - rutoll-controlcard-srv
+  - rutoll-tollboard-laneout
+  - driveway
+service_monitor:
+  enabled: true
+  workers: 8
+  command_timeout: 45
+  refresh_interval_minutes: 30
+  history_retention_days: 365
+  database_path: /data/service_statuses.db
+  services:
+  - id: rabbitmq
+    name: RabbitMQ
+    unit: rabbitmq-server.service
+    log:
+      source: journal
+      lines: 300
+  - id: mariadb
+    name: MariaDB
+    unit: mariadb.service
+    log:
+      source: journal
+      lines: 300
+  - id: redis
+    name: Redis
+    unit: redis-server.service
+    log:
+      source: journal
+      lines: 300
+  - id: nginx
+    name: Nginx
+    unit: nginx.service
+    log:
+      source: journal
+      lines: 300
+  - id: chrony
+    name: Chrony
+    unit: chrony.service
+    log:
+      source: journal
+      lines: 300
+  - id: ssh
+    name: SSH
+    unit: ssh.service
+    log:
+      source: journal
+      lines: 300
+antenna_report_defaults:
+  title: Статистика по антеннам
+  timezone: Europe/Moscow
+  time_delta_minutes: 10
+  command_timeout: 180
+  max_output_bytes: 67108864
+  transaction_marker: write_transaction | write_transaction_query sql=INSERT INTO transactions SET
+  entry_sources:
+  - entry_antenna
+  exit_sources:
+  - payment_antenna
+  log:
+    directory: /var/log/driveway
+    filename_pattern: driveway.log*
+    use_sudo: false
+lanes:
+- id: '24'
+  name: Полоса 24
+  description: Полоса 24
+  icon: '24'
+  ssh:
+    host: 192.0.2.24
+  equipment: &extended
+  - id: classifier-entry
+    name: Классификатор въезд
+    icon: ClassEn
+    web:
+      scheme: http
+      port: 9066
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-controlcard-srv.service
+    log:
+      source: file
+      path: /var/log/rutoll-controlcard-srv/rutoll-controlcard-srv.log
+      lines: 300
+      use_sudo: true
+  - id: classifier-exit
+    name: Классификатор выезд
+    icon: ClassEx
+    web:
+      scheme: http
+      port: 9067
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-controlcard-srv.service
+    log:
+      source: file
+      path: /var/log/rutoll-controlcard-srv/rutoll-controlcard-srv.log
+      lines: 300
+      use_sudo: true
+  - id: antenna-entry
+    name: Антенна въезд
+    icon: AnEn
+    web:
+      scheme: http
+      port: 9001
+      path: /
+      use_lane_ssh_host: true
+  - id: antenna-exit
+    name: Антенна выезд
+    icon: AnEx
+    web:
+      scheme: http
+      port: 9002
+      path: /
+      use_lane_ssh_host: true
+  - id: barrier-entry
+    name: Шлагбаум въезд
+    icon: BarEn
+    web:
+      scheme: http
+      port: 9049
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-barrier-controller@entry.service
+    log:
+      source: file
+      path: /var/log/rutoll-barrier-controller/rutoll-barrier-controller-entry.log
+      lines: 300
+      use_sudo: true
+  - id: barrier-entry-ext
+    name: Шлагбаум въезд
+    icon: BarEn_ext
+    web:
+      scheme: http
+      port: 9049
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-barrier-controller@entry_ext.service
+    log:
+      source: file
+      path: /var/log/rutoll-barrier-controller/rutoll-barrier-controller-entry_ext.log
+      lines: 300
+      use_sudo: true
+  - id: barrier-exit
+    name: Шлагбаум выезд
+    icon: BarEx
+    web:
+      scheme: http
+      port: 9050
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-barrier-controller@exit.service
+    log:
+      source: file
+      path: /var/log/rutoll-barrier-controller/rutoll-barrier-controller-exit.log
+      lines: 300
+      use_sudo: true
+  - id: barrier-exit-ext
+    name: Шлагбаум выезд доп
+    icon: BarEx_ext
+    web:
+      scheme: http
+      port: 9050
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-barrier-controller@exit_ext.service
+    log:
+      source: file
+      path: /var/log/rutoll-barrier-controller/rutoll-barrier-controller-exit_ext.log
+      lines: 300
+      use_sudo: true
+  - id: payment-display
+    name: Табло типа оплаты
+    icon: TPI
+    web:
+      scheme: http
+      port: 9045
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-tollboard-laneout.service
+    log:
+      source: file
+      path: /var/log/rutoll-tollboard-laneout/rutoll-tollboard-laneout.log
+      lines: 300
+      use_sudo: false
+  - id: driver-display
+    name: Табло водителя
+    icon: TVI
+    web:
+      scheme: http
+      port: 9046
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-tollboard-laneout.service
+    log:
+      source: file
+      path: /var/log/rutoll-tollboard-laneout/rutoll-tollboard-laneout.log
+      lines: 300
+      use_sudo: false
+  - id: driveway
+    name: Контроллер полосы
+    icon: DW
+    web:
+      scheme: http
+      port: 5753
+      path: /?OP=Getstatus&verbose=1&version=1
+      use_lane_ssh_host: true
+    service: driveway.service
+    log:
+      source: file
+      path: /var/log/driveway/driveway.log
+      lines: 300
+      use_sudo: false
+- id: '23'
+  name: Полоса 23
+  description: Полоса 23
+  icon: '23'
+  ssh:
+    host: 192.0.2.23
+  equipment: &standard
+  - id: classifier-entry
+    name: Классификатор въезд
+    icon: ClassEn
+    web:
+      scheme: http
+      port: 9066
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-controlcard-srv.service
+    log:
+      source: file
+      path: /var/log/rutoll-controlcard-srv/rutoll-controlcard-srv.log
+      lines: 300
+      use_sudo: true
+  - id: classifier-exit
+    name: Классификатор выезд
+    icon: ClassEx
+    web:
+      scheme: http
+      port: 9067
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-controlcard-srv.service
+    log:
+      source: file
+      path: /var/log/rutoll-controlcard-srv/rutoll-controlcard-srv.log
+      lines: 300
+      use_sudo: true
+  - id: antenna-entry
+    name: Антенна въезд
+    icon: AnEn
+    web:
+      scheme: http
+      port: 9001
+      path: /
+      use_lane_ssh_host: true
+  - id: antenna-exit
+    name: Антенна выезд
+    icon: AnEx
+    web:
+      scheme: http
+      port: 9002
+      path: /
+      use_lane_ssh_host: true
+  - id: barrier-entry
+    name: Шлагбаум въезд
+    icon: BarEn
+    web:
+      scheme: http
+      port: 9049
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-barrier-controller@entry.service
+    log:
+      source: file
+      path: /var/log/rutoll-barrier-controller/rutoll-barrier-controller-entry.log
+      lines: 300
+      use_sudo: true
+  - id: barrier-exit
+    name: Шлагбаум выезд
+    icon: BarEx
+    web:
+      scheme: http
+      port: 9050
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-barrier-controller@exit.service
+    log:
+      source: file
+      path: /var/log/rutoll-barrier-controller/rutoll-barrier-controller-exit.log
+      lines: 300
+      use_sudo: true
+  - id: payment-display
+    name: Табло типа оплаты
+    icon: TPI
+    web:
+      scheme: http
+      port: 9045
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-tollboard-laneout.service
+    log:
+      source: file
+      path: /var/log/rutoll-tollboard-laneout/rutoll-tollboard-laneout.log
+      lines: 300
+      use_sudo: false
+  - id: driver-display
+    name: Табло водителя
+    icon: TVI
+    web:
+      scheme: http
+      port: 9046
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-tollboard-laneout.service
+    log:
+      source: file
+      path: /var/log/rutoll-tollboard-laneout/rutoll-tollboard-laneout.log
+      lines: 300
+      use_sudo: false
+  - id: driveway
+    name: Контроллер полосы
+    icon: DW
+    web:
+      scheme: http
+      port: 5753
+      path: /?OP=Getstatus&verbose=1&version=1
+      use_lane_ssh_host: true
+    service: driveway.service
+    log:
+      source: file
+      path: /var/log/driveway/driveway.log
+      lines: 300
+      use_sudo: false
+- id: '22'
+  name: Полоса 22
+  description: Полоса 22
+  icon: '22'
+  ssh:
+    host: 192.0.2.22
+  equipment: *standard
+- id: '21'
+  name: Полоса 21
+  description: Полоса 21
+  icon: '21'
+  ssh:
+    host: 192.0.2.21
+  equipment: *standard
+- id: '20'
+  name: Полоса 20
+  description: Полоса 20
+  icon: '20'
+  ssh:
+    host: 192.0.2.20
+  equipment: *standard
+- id: '19'
+  name: Полоса 19
+  description: Полоса 19
+  icon: '19'
+  ssh:
+    host: 192.0.2.19
+  equipment: *standard
+- id: '18'
+  name: Полоса 18
+  description: Полоса 18
+  icon: '18'
+  ssh:
+    host: 192.0.2.18
+  equipment: &reversible
+  - id: classifier-entry-dir
+    name: Классификатор въезд
+    icon: ClassEnDir
+    web:
+      scheme: http
+      port: 9066
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-controlcard-srv@direct.service
+    log:
+      source: file
+      path: /var/log/rutoll-controlcard-srv/rutoll-controlcard-srv.log
+      lines: 300
+      use_sudo: true
+  - id: classifier-entry-rev
+    name: Классификатор въезд
+    icon: ClassEnRev
+    web:
+      scheme: http
+      port: 9166
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-controlcard-srv@reverse.service
+    log:
+      source: file
+      path: /var/log/rutoll-controlcard-srv/rutoll-controlcard-srv.log
+      lines: 300
+      use_sudo: true
+  - id: classifier-exit-dir
+    name: Классификатор выезд
+    icon: ClassExDir
+    web:
+      scheme: http
+      port: 9067
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-controlcard-srv@direct.service
+    log:
+      source: file
+      path: /var/log/rutoll-controlcard-srv/rutoll-controlcard-srv.log
+      lines: 300
+      use_sudo: true
+  - id: classifier-exit-rev
+    name: Классификатор выезд
+    icon: ClassExRev
+    web:
+      scheme: http
+      port: 9167
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-controlcard-srv@reverse.service
+    log:
+      source: file
+      path: /var/log/rutoll-controlcard-srv/rutoll-controlcard-srv.log
+      lines: 300
+      use_sudo: true
+  - id: antenna-entry
+    name: Антенна въезд
+    icon: AnEn
+    web:
+      scheme: http
+      port: 9001
+      path: /
+      use_lane_ssh_host: true
+  - id: antenna-exit
+    name: Антенна выезд
+    icon: AnEx
+    web:
+      scheme: http
+      port: 9002
+      path: /
+      use_lane_ssh_host: true
+  - id: antenna-entry-rev
+    name: Антенна въезд
+    icon: AnEn
+    web:
+      scheme: http
+      port: 9101
+      path: /
+      use_lane_ssh_host: true
+  - id: antenna-exit-rev
+    name: Антенна выезд
+    icon: AnEx
+    web:
+      scheme: http
+      port: 9102
+      path: /
+      use_lane_ssh_host: true
+  - id: barrier-entry-dir
+    name: Шлагбаум въезд
+    icon: BarEnDir
+    web:
+      scheme: http
+      port: 9049
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-barrier-controller@entry_direct.service
+    log:
+      source: file
+      path: /var/log/rutoll-barrier-controller/rutoll-barrier-controller-entry_direct.log
+      lines: 300
+      use_sudo: true
+  - id: barrier-entry-rev
+    name: Шлагбаум въезд
+    icon: BarEnRev
+    web:
+      scheme: http
+      port: 9050
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-barrier-controller@entry_reverse.service
+    log:
+      source: file
+      path: /var/log/rutoll-barrier-controller/rutoll-barrier-controller-entry_reverse.log
+      lines: 300
+      use_sudo: true
+  - id: barrier-exit-dir
+    name: Шлагбаум выезд
+    icon: BarExDir
+    web:
+      scheme: http
+      port: 9149
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-barrier-controller@exit_direct.service
+    log:
+      source: file
+      path: /var/log/rutoll-barrier-controller/rutoll-barrier-controller-exit_direct.log
+      lines: 300
+      use_sudo: true
+  - id: barrier-exit-rev
+    name: Шлагбаум выезд доп
+    icon: BarExRev
+    web:
+      scheme: http
+      port: 9150
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-barrier-controller@exit_reverse.service
+    log:
+      source: file
+      path: /var/log/rutoll-barrier-controller/rutoll-barrier-controller-exit_reverse.log
+      lines: 300
+      use_sudo: true
+  - id: payment-display-dir
+    name: Табло типа оплаты
+    icon: TPIdir
+    web:
+      scheme: http
+      port: 9045
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-tollboard-laneout@direct.service
+    log:
+      source: file
+      path: /var/log/rutoll-tollboard-laneout/rutoll-tollboard-laneout-direct.log
+      lines: 300
+      use_sudo: false
+  - id: payment-display-rev
+    name: Табло типа оплаты
+    icon: TPIrev
+    web:
+      scheme: http
+      port: 9045
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-tollboard-laneout@reverse.service
+    log:
+      source: file
+      path: /var/log/rutoll-tollboard-laneout/rutoll-tollboard-laneout-reverse.log
+      lines: 300
+      use_sudo: false
+  - id: driver-display-dir
+    name: Табло водителя
+    icon: TVIdir
+    web:
+      scheme: http
+      port: 9046
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-tollboard-laneout@direct.service
+    log:
+      source: file
+      path: /var/log/rutoll-tollboard-laneout/rutoll-tollboard-laneout-direct.log
+      lines: 300
+      use_sudo: false
+  - id: driver-display-rev
+    name: Табло водителя
+    icon: TVIrev
+    web:
+      scheme: http
+      port: 9046
+      path: /
+      use_lane_ssh_host: true
+    service: rutoll-tollboard-laneout@reverse.service
+    log:
+      source: file
+      path: /var/log/rutoll-tollboard-laneout/rutoll-tollboard-laneout-reverse.log
+      lines: 300
+      use_sudo: false
+  - id: driveway
+    name: Контроллер полосы
+    icon: DW
+    web:
+      scheme: http
+      port: 5753
+      path: /?OP=Getstatus&verbose=1&version=1
+      use_lane_ssh_host: true
+    service: driveway.service
+    log:
+      source: file
+      path: /var/log/driveway/driveway.log
+      lines: 300
+      use_sudo: false
+- id: '17'
+  name: Полоса 17
+  description: Полоса 17
+  icon: '17'
+  ssh:
+    host: 192.0.2.17
+  equipment: *reversible
+- id: '16'
+  name: Полоса 16
+  description: Полоса 16
+  icon: '16'
+  ssh:
+    host: 192.0.2.16
+  equipment: *reversible
+- id: '12'
+  name: Полоса 12
+  description: Полоса 12
+  icon: '12'
+  ssh:
+    host: 192.0.2.12
+  equipment: *extended
+- id: '11'
+  name: Полоса 11
+  description: Полоса 11
+  icon: '11'
+  ssh:
+    host: 192.0.2.11
+  equipment: *standard
+- id: '10'
+  name: Полоса 10
+  description: Полоса 10
+  icon: '10'
+  ssh:
+    host: 192.0.2.10
+  equipment: *standard
+- id: '9'
+  name: Полоса 9
+  description: Полоса 9
+  icon: '9'
+  ssh:
+    host: 192.0.2.9
+  equipment: *standard
+- id: '8'
+  name: Полоса 8
+  description: Полоса 8
+  icon: '8'
+  ssh:
+    host: 192.0.2.8
+  equipment: *standard
+- id: '7'
+  name: Полоса 7
+  description: Полоса 7
+  icon: '7'
+  ssh:
+    host: 192.0.2.7
+  equipment: *standard
+- id: '6'
+  name: Полоса 6
+  description: Полоса 6
+  icon: '6'
+  ssh:
+    host: 192.0.2.6
+  equipment: *reversible
+- id: '5'
+  name: Полоса 5
+  description: Полоса 5
+  icon: '5'
+  ssh:
+    host: 192.0.2.5
+  equipment: *reversible
+- id: '4'
+  name: Полоса 4
+  description: Полоса 4
+  icon: '4'
+  ssh:
+    host: 192.0.2.4
+  equipment: *reversible

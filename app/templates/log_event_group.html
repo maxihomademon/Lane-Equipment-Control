@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_statistics_macros.html" import metric %}
+{% block title %}{{ lane.get('name', lane.id) }} — {{ source or 'без источника' }}{% endblock %}
+{% block content %}
+<div class="detail-back-row"><a class="btn" href="{{ return_to }}">← Назад к группам</a></div>
+<nav class="breadcrumbs"><a href="{{ url_for('log_events_view') }}">Ошибки и предупреждения</a><span>/</span><span>{{ lane.get('name', lane.id) }}</span><span>/</span><span>{{ source or 'без источника' }}</span></nav>
+<div class="page-header"><div><h1>{{ lane.get('name', lane.id) }}</h1><p class="muted"><code>{{ source or 'Источник не указан' }}</code></p></div></div>
+<div class="stats-grid percentage-grid"><div class="stat-card"><span>Всего</span><strong>{{ metric(result.summary,'total') }}</strong></div><div class="stat-card bad"><span>ERROR</span><strong>{{ metric(result.summary,'error') }}</strong></div><div class="stat-card warn"><span>WARNING</span><strong>{{ metric(result.summary,'warning') }}</strong></div></div>
+<section class="card table-card"><div class="output-header"><h2>Сообщения группы</h2><span class="counter">{{ result.rows|length }}</span></div><div class="table-wrap table-scroll-large"><table class="report-table log-events-table"><thead><tr><th>Дата и время</th><th>Уровень</th><th>Сообщение</th><th>Исходная строка</th></tr></thead><tbody>
+{% for row in result.rows %}<tr class="log-event-row log-event-{{ row.level|lower }}"><td class="nowrap">{{ row.event_ts|ru_datetime(milliseconds=True) }}</td><td><span class="status-pill {% if row.level=='ERROR' %}bad{% else %}warn-pill{% endif %}">{{ row.level }}</span></td><td class="wrap-detail">{{ row.message }}</td><td><details class="log-details"><summary>Открыть</summary><pre>{{ row.raw_line }}</pre></details></td></tr>{% else %}<tr><td colspan="4" class="empty-cell">Сообщения не найдены.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

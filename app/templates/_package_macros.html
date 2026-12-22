@@ -1,0 +1,15 @@
+{% macro package_status(status, version='') -%}
+  {% if status == 'installed' %}
+    {% if version %}<strong>{{ version }}</strong>{% else %}<span class="status-pill ok">установлен</span>{% endif %}
+  {% elif status == 'not_installed' %}
+    <span class="status-pill warn-pill">не установлен</span>
+  {% elif status == 'ssh_error' %}
+    <span class="status-pill bad">ошибка SSH</span>
+  {% elif status == 'unsupported' %}
+    <span class="muted">нет dpkg/rpm</span>
+  {% elif status == 'not_applicable' %}
+    <span class="muted">не проверяется</span>
+  {% else %}
+    <span class="muted">{{ status if status and status != 'unknown' else 'не проверено' }}</span>
+  {% endif %}
+{%- endmacro %}
